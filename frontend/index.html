@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ImageFlow — Azure Processing Pipeline</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&family=DM+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f5f4f1;
+            --surface: #ffffff;
+            --surface-2: #f0efe9;
+            --border: #e2e0d8;
+            --border-strong: #c8c5ba;
+            --text: #1a1916;
+            --text-2: #6b6860;
+            --text-3: #a8a59e;
+            --azure: #0167d4;
+            --azure-light: #e8f1fc;
+            --azure-mid: #c2d9f8;
+            --success: #0d7a4e;
+            --success-bg: #e8f5ee;
+            --warning: #92600a;
+            --warning-bg: #fdf3e3;
+            --error: #c0392b;
+            --error-bg: #fdf0ee;
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font: 'DM Sans', sans-serif;
+            --mono: 'DM Mono', monospace;
+            --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.04);
+            --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.08), 0 8px 32px rgba(0, 0, 0, 0.06);
+            --nav-bg: rgba(245, 244, 241, 0.88);
+        }
+
+        [data-theme="dark"] {
+            --bg: #111110;
+            --surface: #1c1b19;
+            --surface-2: #232220;
+            --border: #2e2d2a;
+            --border-strong: #46443f;
+            --text: #f0ede8;
+            --text-2: #9b9791;
+            --text-3: #5c5a55;
+            --azure: #4a9eff;
+            --azure-light: #0f2540;
+            --azure-mid: #1a3d6b;
+            --success: #34d399;
+            --success-bg: #052e1a;
+            --warning: #fbbf24;
+            --warning-bg: #2d1f04;
+            --error: #f87171;
+            --error-bg: #2d0f0f;
+            --shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.2);
+            --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4), 0 8px 32px rgba(0, 0, 0, 0.3);
+            --nav-bg: rgba(17, 17, 16, 0.88);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font);
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        nav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--nav-bg);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+        }
+
+        .nav-logo {
+            width: 28px;
+            height: 28px;
+            background: var(--azure);
+            border-radius: 7px;
+            display: grid;
+            place-items: center;
+        }
+
+        .nav-logo svg {
+            width: 16px;
+            height: 16px;
+            fill: white;
+        }
+
+        .nav-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: -0.01em;
+        }
+
+        .nav-badge {
+            font-size: 11px;
+            font-family: var(--mono);
+            padding: 2px 8px;
+            border-radius: 99px;
+            background: var(--azure-light);
+            color: var(--azure);
+            border: 1px solid var(--azure-mid);
+            font-weight: 500;
+        }
+
+        .nav-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .nav-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-2);
+            font-weight: 500;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 0 2px #dcfce7;
+            animation: breathe 2.5s ease-in-out infinite;
+        }
+
+        .theme-toggle {
+            width: 34px;
+            height: 34px;
+            border-radius: var(--radius-sm);
+            border: 1.5px solid var(--border);
+            background: var(--surface);
+            color: var(--text-2);
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .theme-toggle:hover {
+            border-color: var(--border-strong);
+            color: var(--text);
+            background: var(--surface-2);
+        }
+
+        .theme-toggle svg {
+            width: 15px;
+            height: 15px;
+            transition: opacity 0.2s, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .icon-sun { display: none; }
+        .icon-moon { display: block; }
+        [data-theme="dark"] .icon-sun { display: block; }
+        [data-theme="dark"] .icon-moon { display: none; }
+
+        @keyframes breathe {
+            0%,
+            100% {
+                box-shadow: 0 0 0 2px #dcfce7;
+            }
+
+            50% {
+                box-shadow: 0 0 0 3px #bbf7d0;
+            }
+        }
+
+        .page {
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 52px 24px 96px;
+        }
+
+        .hero {
+            text-align: center;
+            margin-bottom: 44px;
+        }
+
+        .hero-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--azure);
+            font-family: var(--mono);
+            letter-spacing: 0.04em;
+            margin-bottom: 18px;
+            padding: 4px 12px;
+            background: var(--azure-light);
+            border: 1px solid var(--azure-mid);
+            border-radius: 99px;
+        }
+
+        .hero h1 {
+            font-size: clamp(28px, 5vw, 44px);
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            color: var(--text);
+            line-height: 1.12;
+            margin-bottom: 14px;
+        }
+
+        .hero h1 em {
+            font-style: normal;
+            color: var(--azure);
+        }
+
+        .hero p {
+            font-size: 16px;
+            color: var(--text-2);
+            max-width: 440px;
+            margin: 0 auto;
+            line-height: 1.65;
+            font-weight: 400;
+        }
+
+        .pipeline-strip {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0;
+            margin-bottom: 36px;
+            padding: 18px 24px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            overflow-x: auto;
+        }
+
+        .pip {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .pip-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: var(--surface-2);
+            border: 1.5px solid var(--border);
+            display: grid;
+            place-items: center;
+            font-size: 17px;
+            transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+        }
+
+        .pip-icon.lit {
+            background: var(--azure-light);
+            border-color: var(--azure);
+            transform: scale(1.14);
+            box-shadow: 0 0 0 4px var(--azure-light);
+        }
+
+        .pip-icon.done {
+            background: var(--success-bg);
+            border-color: var(--success);
+        }
+
+        .pip-icon.done::after {
+            content: '✓';
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            width: 14px;
+            height: 14px;
+            background: var(--success);
+            color: white;
+            border-radius: 50%;
+            font-size: 8px;
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            font-family: var(--font);
+        }
+
+        .pip-label {
+            font-size: 10px;
+            font-weight: 500;
+            color: var(--text-3);
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+        }
+
+        .pip-label.lit {
+            color: var(--azure);
+        }
+
+        .pip-label.done {
+            color: var(--success);
+        }
+
+        .pip-connector {
+            flex-shrink: 0;
+            width: 36px;
+            height: 1.5px;
+            background: var(--border);
+            position: relative;
+            margin-bottom: 20px;
+            overflow: hidden;
+            border-radius: 1px;
+        }
+
+        .pip-connector.flowing::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, var(--azure), transparent);
+            animation: flow 0.85s linear infinite;
+        }
+
+        @keyframes flow {
+            from {
+                transform: translateX(-100%);
+            }
+
+            to {
+                transform: translateX(100%);
+            }
+        }
+
+        .upload-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            margin-bottom: 24px;
+        }
+
+        .card-header {
+            padding: 20px 24px 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: -0.01em;
+        }
+
+        .card-subtitle {
+            font-size: 13px;
+            color: var(--text-2);
+            margin-top: 2px;
+        }
+
+        .drop-zone {
+            margin: 20px 24px;
+            border: 1.5px dashed var(--border-strong);
+            border-radius: var(--radius-sm);
+            padding: 52px 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            background: var(--bg);
+        }
+
+        .drop-zone:hover,
+        .drop-zone.drag-over {
+            border-color: var(--azure);
+            background: var(--azure-light);
+        }
+
+        .drop-zone input {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+
+        .drop-icon {
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 18px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            display: grid;
+            place-items: center;
+            font-size: 24px;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .drop-zone:hover .drop-icon {
+            transform: translateY(-4px) scale(1.05);
+        }
+
+        .drop-title {
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text);
+            margin-bottom: 6px;
+        }
+
+        .drop-title strong {
+            color: var(--azure);
+            font-weight: 600;
+        }
+
+        .drop-sub {
+            font-size: 13px;
+            color: var(--text-2);
+            margin-bottom: 16px;
+        }
+
+        .format-pills {
+            display: flex;
+            gap: 6px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .format-pill {
+            font-size: 11px;
+            font-family: var(--mono);
+            padding: 3px 8px;
+            border-radius: 4px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-2);
+            font-weight: 500;
+        }
+
+        .file-preview {
+            display: none;
+            margin: 0 24px 0;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            background: var(--surface-2);
+        }
+
+        .file-preview.show {
+            display: flex;
+        }
+
+        .preview-img-wrap {
+            width: 84px;
+            height: 84px;
+            flex-shrink: 0;
+            overflow: hidden;
+            background: var(--border);
+        }
+
+        .preview-img-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .preview-info {
+            padding: 14px 16px;
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .preview-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 4px;
+        }
+
+        .preview-meta {
+            font-size: 12px;
+            color: var(--text-2);
+            font-family: var(--mono);
+        }
+
+        .preview-remove {
+            flex-shrink: 0;
+            padding: 0 18px;
+            display: flex;
+            align-items: center;
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: var(--text-3);
+            font-size: 20px;
+            transition: color 0.15s;
+        }
+
+        .preview-remove:hover {
+            color: var(--error);
+        }
+
+        .options-row {
+            padding: 18px 24px 4px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 14px;
+        }
+
+        @media (max-width: 580px) {
+            .options-row {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        .opt-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-2);
+            margin-bottom: 7px;
+        }
+
+        .opt-select {
+            width: 100%;
+            height: 40px;
+            border: 1.5px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            color: var(--text);
+            font-family: var(--font);
+            font-size: 14px;
+            padding: 0 10px;
+            outline: none;
+            appearance: none;
+            cursor: pointer;
+            transition: border-color 0.15s;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b6860' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 30px;
+        }
+
+        .opt-select:focus {
+            border-color: var(--azure);
+        }
+
+        .opt-input {
+            width: 100%;
+            height: 40px;
+            border: 1.5px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            color: var(--text);
+            font-family: var(--mono);
+            font-size: 13px;
+            padding: 0 10px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .opt-input:focus {
+            border-color: var(--azure);
+        }
+
+        .opt-input:disabled {
+            background: var(--surface-2);
+            color: var(--text-3);
+            cursor: not-allowed;
+        }
+
+        .progress-section {
+            display: none;
+            padding: 6px 24px 4px;
+        }
+
+        .progress-section.show {
+            display: block;
+        }
+
+        .progress-track {
+            height: 5px;
+            background: var(--surface-2);
+            border-radius: 99px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--azure), #4fa8ff);
+            border-radius: 99px;
+            transition: width 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: -4px;
+            bottom: -4px;
+            width: 18px;
+            background: white;
+            opacity: 0.6;
+            filter: blur(6px);
+            border-radius: 50%;
+        }
+
+        .progress-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .progress-stage {
+            font-size: 12px;
+            color: var(--text-2);
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .spin {
+            width: 11px;
+            height: 11px;
+            border: 1.5px solid var(--border);
+            border-top-color: var(--azure);
+            border-radius: 50%;
+            animation: spin 0.65s linear infinite;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .progress-pct {
+            font-size: 12px;
+            font-family: var(--mono);
+            color: var(--azure);
+            font-weight: 500;
+        }
+
+        .card-footer {
+            padding: 18px 24px;
+            border-top: 1px solid var(--border);
+            background: var(--surface-2);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .btn-submit {
+            flex: 1;
+            height: 44px;
+            background: var(--azure);
+            color: white;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-family: var(--font);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+            letter-spacing: -0.01em;
+        }
+
+        .btn-submit:hover:not(:disabled) {
+            background: #0057b8;
+            box-shadow: 0 4px 14px rgba(1, 103, 212, 0.38);
+            transform: translateY(-1px);
+        }
+
+        .btn-submit:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn-submit:disabled {
+            background: var(--border-strong);
+            color: var(--text-3);
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .results-section {
+            display: none;
+        }
+
+        .results-section.show {
+            display: block;
+        }
+
+        .results-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+
+        .results-title {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+
+        .results-count {
+            font-size: 12px;
+            color: var(--text-2);
+            font-family: var(--mono);
+            padding: 3px 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 14px;
+        }
+
+        .result-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow);
+            transition: all 0.22s ease;
+        }
+
+        .result-card:hover {
+            box-shadow: var(--shadow-md);
+            transform: translateY(-3px);
+            border-color: var(--border-strong);
+        }
+
+        .result-thumb {
+            width: 100%;
+            aspect-ratio: 4/3;
+            object-fit: cover;
+            display: block;
+            background: var(--surface-2);
+        }
+
+        .result-thumb-placeholder {
+            width: 100%;
+            aspect-ratio: 4/3;
+            background: linear-gradient(135deg, var(--azure-light) 0%, var(--surface-2) 100%);
+            display: grid;
+            place-items: center;
+            font-size: 36px;
+        }
+
+        .result-body {
+            padding: 14px;
+        }
+
+        .result-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 8px;
+        }
+
+        .result-chips {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .chip {
+            font-size: 10px;
+            font-weight: 500;
+            font-family: var(--mono);
+            padding: 2px 7px;
+            border-radius: 4px;
+            letter-spacing: 0.02em;
+        }
+
+        .chip-op {
+            background: var(--azure-light);
+            color: var(--azure);
+            border: 1px solid var(--azure-mid);
+        }
+
+        .chip-fmt {
+            background: var(--surface-2);
+            color: var(--text-2);
+            border: 1px solid var(--border);
+        }
+
+        .chip-size {
+            background: var(--success-bg);
+            color: var(--success);
+            border: 1px solid #a7f3d0;
+        }
+
+        .btn-download {
+            width: 100%;
+            height: 36px;
+            border: 1.5px solid var(--azure);
+            border-radius: 7px;
+            background: transparent;
+            color: var(--azure);
+            font-family: var(--font);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s;
+            letter-spacing: -0.01em;
+        }
+
+        .btn-download:hover {
+            background: var(--azure);
+            color: white;
+        }
+
+        .toast-tray {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 999;
+            pointer-events: none;
+        }
+
+        .toast {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            box-shadow: var(--shadow-md);
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text);
+            min-width: 280px;
+            pointer-events: all;
+            animation: toastIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .toast.success {
+            border-color: #86efac;
+        }
+
+        .toast.error {
+            border-color: #fca5a5;
+        }
+
+        .toast-icon {
+            font-size: 15px;
+            flex-shrink: 0;
+        }
+
+        @keyframes toastIn {
+            from {
+                transform: translateY(14px) scale(0.96);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <nav>
+        <a class="nav-brand" href="#">
+            <div class="nav-logo">
+                <svg viewBox="0 0 20 20">
+                    <path d="M10 2L3 7v6l7 5 7-5V7L10 2zm0 2.5L15 8v4l-5 3.5L5 12V8l5-3.5z" />
+                </svg>
+            </div>
+            <span class="nav-title">ImageFlow</span>
+        </a>
+        <div class="nav-right">
+            <span class="nav-badge">Azure Pipeline</span>
+            <button class="theme-toggle" id="theme-toggle" title="Toggle theme" aria-label="Toggle light/dark theme">
+                <svg class="icon-moon" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M7.5 1.5a6 6 0 1 0 6 6 4.5 4.5 0 0 1-6-6z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <svg class="icon-sun" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="7.5" cy="7.5" r="2.5" stroke="currentColor" stroke-width="1.5"/>
+                    <path d="M7.5 1v1M7.5 13v1M1 7.5h1M13 7.5h1M2.93 2.93l.7.7M11.37 11.37l.7.7M2.93 12.07l.7-.7M11.37 3.63l.7-.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+            </button>
+        </div>
+    </nav>
+
+    <div class="page">
+        <div class="hero">
+            <div class="hero-eyebrow">⚡ Event-Driven · Azure Container Apps</div>
+            <h1>Upload. Process. <em>Download.</em></h1>
+            <p>Images are automatically processed through the Azure pipeline — resize, convert, watermark, or compress
+                in seconds.</p>
+        </div>
+
+        <div class="pipeline-strip">
+            <div class="pip">
+                <div class="pip-icon" id="pip-0">⬆</div>
+                <div class="pip-label" id="pip-l0">Upload</div>
+            </div>
+            <div class="pip-connector" id="pc-0"></div>
+            <div class="pip">
+                <div class="pip-icon" id="pip-1">🗄</div>
+                <div class="pip-label" id="pip-l1">Blob In</div>
+            </div>
+            <div class="pip-connector" id="pc-1"></div>
+            <div class="pip">
+                <div class="pip-icon" id="pip-2">⚡</div>
+                <div class="pip-label" id="pip-l2">Function</div>
+            </div>
+            <div class="pip-connector" id="pc-2"></div>
+            <div class="pip">
+                <div class="pip-icon" id="pip-3">📨</div>
+                <div class="pip-label" id="pip-l3">Service Bus</div>
+            </div>
+            <div class="pip-connector" id="pc-3"></div>
+            <div class="pip">
+                <div class="pip-icon" id="pip-4">📦</div>
+                <div class="pip-label" id="pip-l4">Container</div>
+            </div>
+            <div class="pip-connector" id="pc-4"></div>
+            <div class="pip">
+                <div class="pip-icon" id="pip-5">✅</div>
+                <div class="pip-label" id="pip-l5">Ready</div>
+            </div>
+        </div>
+
+        <div class="upload-card">
+            <div class="card-header">
+                <div class="card-title">Upload your image</div>
+                <div class="card-subtitle">Processed securely — results ready in seconds</div>
+            </div>
+
+            <div class="drop-zone" id="drop-zone">
+                <input type="file" id="file-input" accept="image/*" multiple>
+                <div class="drop-icon">🖼</div>
+                <div class="drop-title"><strong>Choose files</strong> or drag & drop here</div>
+                <div class="drop-sub">Up to 25 MB per image</div>
+                <div class="format-pills">
+                    <span class="format-pill">PNG</span><span class="format-pill">JPG</span>
+                    <span class="format-pill">WEBP</span><span class="format-pill">GIF</span>
+                    <span class="format-pill">TIFF</span><span class="format-pill">BMP</span>
+                </div>
+            </div>
+
+            <div class="file-preview" id="file-preview">
+                <div class="preview-img-wrap"><img id="preview-img" src="" alt=""></div>
+                <div class="preview-info">
+                    <div class="preview-name" id="preview-name">filename.jpg</div>
+                    <div class="preview-meta" id="preview-meta">0 KB · image/jpeg</div>
+                </div>
+                <button class="preview-remove" id="preview-remove" title="Remove">×</button>
+            </div>
+
+            <div class="options-row">
+                <div class="opt-group">
+                    <label for="opt-op">Processing</label>
+                    <select class="opt-select" id="opt-op">
+                        <option value="resize">↔ Resize</option>
+                        <option value="grayscale">⬛ Grayscale</option>
+                        <option value="compress">🗜 Compress</option>
+                        <option value="watermark">💧 Watermark</option>
+                        <option value="original">📋 Original</option>
+                    </select>
+                </div>
+                <div class="opt-group">
+                    <label for="opt-fmt">Output format</label>
+                    <select class="opt-select" id="opt-fmt">
+                        <option value="jpg">JPEG</option>
+                        <option value="png">PNG</option>
+                        <option value="webp">WebP</option>
+                    </select>
+                </div>
+                <div class="opt-group" id="width-group">
+                    <label for="opt-width">Max width (px)</label>
+                    <input class="opt-input" type="number" id="opt-width" value="1200" min="100" max="4096">
+                </div>
+            </div>
+
+            <div class="progress-section" id="progress-section">
+                <div class="progress-track">
+                    <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+                </div>
+                <div class="progress-footer">
+                    <div class="progress-stage"><span class="spin"></span><span id="stage-label">Uploading…</span></div>
+                    <div class="progress-pct" id="progress-pct">0%</div>
+                </div>
+            </div>
+
+            <div class="card-footer">
+                <button class="btn-submit" id="submit-btn" disabled>
+                    <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+                        <path d="M7.5 1v9M3.5 6.5l4-5.5 4 5.5" stroke="currentColor" stroke-width="1.7"
+                            stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M1.5 12.5h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                    </svg>
+                    Process image
+                </button>
+            </div>
+        </div>
+
+        <div class="results-section" id="results-section">
+            <div class="results-header">
+                <div class="results-title">Processed results</div>
+                <div class="results-count" id="results-count">0 files</div>
+            </div>
+            <div class="results-grid" id="results-grid"></div>
+        </div>
+    </div>
+
+    <div class="toast-tray" id="toast-tray"></div>
+
+    <script>
+        const API_BASE = window.IMAGEFLOW_API_BASE || 'https://fun-image-trigger.azurewebsites.net/api';
+
+        const POLL_MAX = 60;
+        const POLL_INTERVAL = 3000;
+
+        const state = { files: [], results: [], processing: false };
+        const $ = id => document.getElementById(id);
+
+        const dropZone = $('drop-zone');
+        const fileInput = $('file-input');
+        const submitBtn = $('submit-btn');
+        const previewEl = $('file-preview');
+        const previewImg = $('preview-img');
+        const previewName = $('preview-name');
+        const previewMeta = $('preview-meta');
+        const progressSect = $('progress-section');
+        const progressBar = $('progress-bar');
+        const stageLabel = $('stage-label');
+        const progressPct = $('progress-pct');
+        const resultsSect = $('results-section');
+        const resultsGrid = $('results-grid');
+        const resultsCount = $('results-count');
+        const optOp = $('opt-op');
+        const optWidth = $('opt-width');
+
+        // ── Theme toggle ───────────────────────────────────────────────────────
+        const root = document.documentElement;
+        const savedTheme = localStorage.getItem('imageflow-theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (savedTheme === 'dark' || (!savedTheme && prefersDark)) root.setAttribute('data-theme', 'dark');
+
+        $('theme-toggle').addEventListener('click', () => {
+            const isDark = root.getAttribute('data-theme') === 'dark';
+            root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            localStorage.setItem('imageflow-theme', isDark ? 'light' : 'dark');
+        });
+
+        // ── File handling ──────────────────────────────────────────────────────
+        fileInput.addEventListener('change', e => setFiles(e.target.files));
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+        dropZone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            setFiles(e.dataTransfer.files);
+        });
+        $('preview-remove').addEventListener('click', clearFiles);
+
+        optOp.addEventListener('change', () => {
+            const isResize = optOp.value === 'resize';
+            $('width-group').style.opacity = isResize ? '1' : '0.45';
+            optWidth.disabled = !isResize;
+        });
+
+        function setFiles(files) {
+            if (!files.length) return;
+            state.files = Array.from(files);
+            const f = state.files[0];
+            const reader = new FileReader();
+            reader.onload = ev => { previewImg.src = ev.target.result; };
+            reader.readAsDataURL(f);
+            previewName.textContent = f.name;
+            previewMeta.textContent = `${(f.size / 1024).toFixed(1)} KB · ${f.type || 'image'}`;
+            previewEl.classList.add('show');
+            dropZone.style.display = 'none';
+            submitBtn.disabled = false;
+        }
+
+        function clearFiles() {
+            state.files = [];
+            previewEl.classList.remove('show');
+            dropZone.style.display = '';
+            previewImg.src = '';
+            fileInput.value = '';
+            submitBtn.disabled = true;
+        }
+
+        // ── Pipeline animation ─────────────────────────────────────────────────
+        function resetPipeline() {
+            for (let i = 0; i <= 5; i++) {
+                $(`pip-${i}`).className = 'pip-icon';
+                $(`pip-l${i}`).className = 'pip-label';
+            }
+            for (let i = 0; i <= 4; i++) $(`pc-${i}`).className = 'pip-connector';
+        }
+
+        async function animatePipeline() {
+            resetPipeline();
+            const stages = [
+                { node: 0, conn: 0, label: 'Uploading to Blob Storage…', pct: 15 },
+                { node: 1, conn: 1, label: 'Blob trigger fired…', pct: 32 },
+                { node: 2, conn: 2, label: 'Azure Function enqueuing message…', pct: 50 },
+                { node: 3, conn: 3, label: 'Service Bus message received…', pct: 66 },
+                { node: 4, conn: 4, label: 'Container App processing image…', pct: 82 },
+                { node: 5, conn: -1, label: 'Writing to output container…', pct: 96 },
+            ];
+            const delays = [700, 800, 700, 850, 1100, 650];
+
+            for (let i = 0; i < stages.length; i++) {
+                const s = stages[i];
+                $(`pip-${s.node}`).className = 'pip-icon lit';
+                $(`pip-l${s.node}`).className = 'pip-label lit';
+                if (s.conn >= 0) $(`pc-${s.conn}`).classList.add('flowing');
+                setProgress(s.pct, s.label);
+                if (i > 0) {
+                    $(`pip-${stages[i - 1].node}`).className = 'pip-icon done';
+                    $(`pip-l${stages[i - 1].node}`).className = 'pip-label done';
+                }
+                await sleep(delays[i]);
+            }
+        }
+
+        function setProgress(pct, label) {
+            progressBar.style.width = pct + '%';
+            stageLabel.textContent = label;
+            progressPct.textContent = pct + '%';
+        }
+
+        // ── Submit ─────────────────────────────────────────────────────────────
+        submitBtn.addEventListener('click', () => runPipeline());
+
+        async function runPipeline() {
+            if (state.processing) return;
+            state.processing = true;
+            submitBtn.disabled = true;
+            progressSect.classList.add('show');
+
+            const op = optOp.value;
+            const fmt = $('opt-fmt').value;
+            const width = parseInt(optWidth.value) || 1200;
+
+            const opLabels = { resize: 'Resize', grayscale: 'Grayscale', compress: 'Compress', watermark: 'Watermark', original: 'Original' };
+            const opEmoji = { resize: '↔', grayscale: '⬛', compress: '🗜', watermark: '💧', original: '📋' };
+
+            animatePipeline();
+
+            let resultData = null;
+
+            if (state.files.length > 0) {
+                try {
+                    const formData = new FormData();
+                    state.files.forEach(f => formData.append('images', f));
+                    formData.append('operation', op);
+                    formData.append('format', fmt);
+                    if (op === 'resize') formData.append('width', width);
+
+                    const uploadRes = await fetch(`${API_BASE}/upload`, {
+                        method: 'POST',
+                        body: formData,
+                    });
+                    if (!uploadRes.ok) {
+                        const err = await uploadRes.json().catch(() => ({}));
+                        throw new Error(err.error || `Upload failed (HTTP ${uploadRes.status})`);
+                    }
+                    const { jobId } = await uploadRes.json();
+                    toast('success', `Job queued — polling for results…`);
+
+                    setProgress(70, 'Waiting for worker…');
+                    for (let attempt = 0; attempt < POLL_MAX; attempt++) {
+                        await sleep(POLL_INTERVAL);
+                        const statusRes = await fetch(`${API_BASE}/status/${jobId}`);
+                        if (!statusRes.ok) continue;
+                        const status = await statusRes.json();
+
+                        if (status.status === 'done') { resultData = status; break; }
+                        if (status.status === 'error') { throw new Error(status.message || 'Processing failed'); }
+                    }
+                    if (!resultData) throw new Error('Processing timed out after 3 minutes');
+
+                } catch (err) {
+                    toast('error', err.message);
+                    resetPipeline();
+                    progressSect.classList.remove('show');
+                    submitBtn.disabled = state.files.length === 0;
+                    state.processing = false;
+                    return;
+                }
+            }
+
+            $(`pip-5`).className = 'pip-icon done';
+            $(`pip-l5`).className = 'pip-label done';
+            setProgress(100, 'Complete!');
+            await sleep(400);
+
+            const fname = state.files[0]?.name || 'image.jpg';
+            const fsize = state.files[0]?.size || 312000;
+            const outSize = resultData?.outputSize ?? Math.round(fsize * (op === 'compress' ? .42 : op === 'resize' ? .68 : .91));
+            const outName = `${opEmoji[op]} ${fname.replace(/\.[^.]+$/, '')}_${op}.${fmt}`;
+
+            addResult({
+                name: outName,
+                size: outSize,
+                opLabel: opLabels[op],
+                fmt: fmt.toUpperCase(),
+                src: state.files[0] instanceof File ? URL.createObjectURL(state.files[0]) : null,
+                downloadUrl: resultData?.outputUrl ?? null,
+            });
+
+            toast('success', 'Image processed — ready to download');
+            await sleep(500);
+            progressSect.classList.remove('show');
+            clearFiles();
+            state.processing = false;
+            resultsSect.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // ── Results ────────────────────────────────────────────────────────────
+        function addResult(r) {
+            state.results.unshift(r);
+            renderResults();
+            resultsSect.classList.add('show');
+        }
+
+        function renderResults() {
+            resultsCount.textContent = `${state.results.length} file${state.results.length !== 1 ? 's' : ''}`;
+            resultsGrid.innerHTML = state.results.map((r, i) => `
+                <div class="result-card">
+                    ${r.src
+                    ? `<img class="result-thumb" src="${r.src}" alt="${r.name}">`
+                    : `<div class="result-thumb-placeholder">🖼</div>`}
+                    <div class="result-body">
+                        <div class="result-name" title="${r.name}">${r.name}</div>
+                        <div class="result-chips">
+                            <span class="chip chip-op">${r.opLabel}</span>
+                            <span class="chip chip-fmt">${r.fmt}</span>
+                            <span class="chip chip-size">${(r.size / 1024).toFixed(0)} KB</span>
+                        </div>
+                        <button class="btn-download" onclick="downloadResult(${i})">
+                            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                                <path d="M6.5 1v8M3 6.5l3.5 3.5 3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                            </svg>
+                            Download
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function downloadResult(idx) {
+            const r = state.results[idx];
+            const url = r.downloadUrl || r.src;
+            if (url) {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = r.name.replace(/[^\w.\-\s]/g, '_');
+                a.click();
+                toast('success', `Downloading ${r.name.slice(0, 32)}`);
+            } else {
+                toast('error', 'No download URL — deploy the Azure backend first');
+            }
+        }
+
+        // ── Toast ──────────────────────────────────────────────────────────────
+        function toast(type, msg) {
+            const tray = $('toast-tray');
+            const el = document.createElement('div');
+            el.className = `toast ${type}`;
+            el.innerHTML = `<span class="toast-icon">${type === 'success' ? '✓' : '⚠'}</span><span>${msg}</span>`;
+            tray.appendChild(el);
+            setTimeout(() => el.remove(), 4200);
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+    </script>
+</body>
+
+</html>
