@@ -1,143 +1,197 @@
-#!/usr/bin/env bash
+#!/usr/bin/env fish
 # ============================================================
-# ImageFlow — Full Azure Deploy Script
+# ImageFlow — Full Azure Deploy Script (Fish Shell)
 # Run from the repo root (the folder containing api/ and worker/)
-# Usage: bash deploy.sh
+# Usage: fish deploy.fish
 # ============================================================
-set -euo pipefail
 
 # ── CONFIG — edit these ──────────────────────────────────────
-RESOURCE_GROUP="rg-image-pipeline"
-LOCATION="northeurope"
-STORAGE_ACCOUNT="stgimgpipeline"       # must be globally unique, lowercase, 3-24 chars
-FUN_STORAGE="stgfunruntime"            # separate storage for Function runtime
-SERVICE_BUS_NS="sb-image-pipeline"
-FUNCTION_APP="fun-image-trigger"
-ACR_NAME="acrimgpipeline"              # must be globally unique, alphanumeric
-CONTAINER_ENV="cae-image-pipeline"
-CONTAINER_APP="ca-image-worker"
-QUEUE_NAME="image-processing-queue"
+set RESOURCE_GROUP   "rg-image-pipeline"
+set LOCATION         "northeurope"
+set STORAGE_ACCOUNT  "stgimgpipeline"      # globally unique, lowercase, 3-24 chars
+set FUN_STORAGE      "stgfunruntime"        # separate storage for Function runtime
+set SERVICE_BUS_NS   "sb-image-pipeline"
+set FUNCTION_APP     "fun-image-trigger"
+set ACR_NAME         "acrimgpipeline"       # globally unique, alphanumeric
+set CONTAINER_ENV    "cae-image-pipeline"
+set CONTAINER_APP    "ca-image-worker"
+set QUEUE_NAME       "image-processing-queue"
 # ─────────────────────────────────────────────────────────────
 
 echo ""
 echo "╔══════════════════════════════════════════════╗"
 echo "║   ImageFlow · Azure End-to-End Deploy        ║"
+echo "║   Fish Shell Edition                         ║"
 echo "╚══════════════════════════════════════════════╝"
 echo ""
 
-# ── 0. Pre-flight ────────────────────────────────────────────
-command -v az     >/dev/null || { echo "❌  Azure CLI not found. Install from https://aka.ms/installazurecli"; exit 1; }
-command -v docker >/dev/null || { echo "❌  Docker not found."; exit 1; }
-az account show   >/dev/null 2>&1 || { echo "❌  Not logged in. Run: az login"; exit 1; }
+# ── 0. Pre-flight ─────────────────────────────────────────────
+if not command -q az
+    echo "❌  Azure CLI not found. Install from https://aka.ms/installazurecli"
+    exit 1
+end
+
+if not command -q docker
+    echo "❌  Docker not found. Install from https://www.docker.com/products/docker-desktop"
+    exit 1
+end
+
+if not command -q func
+    echo "❌  Azure Functions Core Tools not found."
+    echo "    Install: npm install -g azure-functions-core-tools@4"
+    exit 1
+end
+
+if not az account show >/dev/null 2>&1
+    echo "❌  Not logged in to Azure. Run: az login"
+    exit 1
+end
+
 echo "✅  Pre-flight checks passed"
 
-# ── 1. Resource Group ────────────────────────────────────────
+# ── 1. Resource Group ──────────────────────────────────────────
 echo ""
-echo "▶  Creating resource group: $RESOURCE_GROUP"
+echo "▶  Step 1 — Creating resource group: $RESOURCE_GROUP"
+
 az group create \
-  --name     "$RESOURCE_GROUP" \
-  --location "$LOCATION" \
+  --name     $RESOURCE_GROUP \
+  --location $LOCATION \
   --output none
 
-# ── 2. Storage Accounts ─────────────────────────────────────
-echo "▶  Creating storage accounts"
+echo "   ✓ Resource group ready"
+
+# ── 2. Storage Accounts ────────────────────────────────────────
+echo ""
+echo "▶  Step 2 — Creating storage accounts"
 
 az storage account create \
-  --name               "$STORAGE_ACCOUNT" \
-  --resource-group     "$RESOURCE_GROUP" \
-  --location           "$LOCATION" \
-  --sku                Standard_LRS \
-  --kind               StorageV2 \
+  --name           $STORAGE_ACCOUNT \
+  --resource-group $RESOURCE_GROUP \
+  --location       $LOCATION \
+  --sku            Standard_LRS \
+  --kind           StorageV2 \
   --output none
 
 az storage account create \
-  --name               "$FUN_STORAGE" \
-  --resource-group     "$RESOURCE_GROUP" \
-  --location           "$LOCATION" \
-  --sku                Standard_LRS \
+  --name           $FUN_STORAGE \
+  --resource-group $RESOURCE_GROUP \
+  --location       $LOCATION \
+  --sku            Standard_LRS \
   --output none
 
-# Blob containers
-STORAGE_KEY=$(az storage account keys list \
-  --resource-group "$RESOURCE_GROUP" \
-  --account-name   "$STORAGE_ACCOUNT" \
+echo "   ✓ Storage accounts created"
+
+# Fetch storage key
+set STORAGE_KEY (az storage account keys list \
+  --resource-group $RESOURCE_GROUP \
+  --account-name   $STORAGE_ACCOUNT \
   --query          '[0].value' --output tsv)
 
-az storage container create --name images-input  --account-name "$STORAGE_ACCOUNT" --account-key "$STORAGE_KEY" --output none
-az storage container create --name images-output --account-name "$STORAGE_ACCOUNT" --account-key "$STORAGE_KEY" --output none
-echo "   ✓ Containers: images-input, images-output"
+# Blob containers
+az storage container create \
+  --name        images-input \
+  --account-name $STORAGE_ACCOUNT \
+  --account-key  $STORAGE_KEY \
+  --output none
 
-# ── 3. Service Bus ───────────────────────────────────────────
-echo "▶  Creating Service Bus namespace & queue"
+az storage container create \
+  --name         images-output \
+  --account-name $STORAGE_ACCOUNT \
+  --account-key  $STORAGE_KEY \
+  --output none
+
+echo "   ✓ Blob containers created: images-input, images-output"
+
+# ── 3. Service Bus ─────────────────────────────────────────────
+echo ""
+echo "▶  Step 3 — Creating Service Bus namespace & queue"
+
 az servicebus namespace create \
-  --name           "$SERVICE_BUS_NS" \
-  --resource-group "$RESOURCE_GROUP" \
-  --location       "$LOCATION" \
+  --name           $SERVICE_BUS_NS \
+  --resource-group $RESOURCE_GROUP \
+  --location       $LOCATION \
   --sku            Standard \
   --output none
 
 az servicebus queue create \
-  --name             "$QUEUE_NAME" \
-  --namespace-name   "$SERVICE_BUS_NS" \
-  --resource-group   "$RESOURCE_GROUP" \
+  --name               $QUEUE_NAME \
+  --namespace-name     $SERVICE_BUS_NS \
+  --resource-group     $RESOURCE_GROUP \
   --max-delivery-count 5 \
-  --lock-duration    PT1M \
+  --lock-duration      PT1M \
   --output none
 
-# ── 4. Fetch connection strings ──────────────────────────────
-echo "▶  Retrieving connection strings"
+echo "   ✓ Service Bus namespace and queue ready"
 
-SB_CONN=$(az servicebus namespace authorization-rule keys list \
-  --resource-group "$RESOURCE_GROUP" \
-  --namespace-name "$SERVICE_BUS_NS" \
+# ── 4. Fetch connection strings ────────────────────────────────
+echo ""
+echo "▶  Step 4 — Retrieving connection strings"
+
+set SB_CONN (az servicebus namespace authorization-rule keys list \
+  --resource-group $RESOURCE_GROUP \
+  --namespace-name $SERVICE_BUS_NS \
   --name           RootManageSharedAccessKey \
   --query          primaryConnectionString --output tsv)
 
-STORAGE_CONN=$(az storage account show-connection-string \
-  --resource-group "$RESOURCE_GROUP" \
-  --name           "$STORAGE_ACCOUNT" \
+set STORAGE_CONN (az storage account show-connection-string \
+  --resource-group $RESOURCE_GROUP \
+  --name           $STORAGE_ACCOUNT \
   --output tsv)
 
-FUN_STORAGE_CONN=$(az storage account show-connection-string \
-  --resource-group "$RESOURCE_GROUP" \
-  --name           "$FUN_STORAGE" \
+set FUN_STORAGE_CONN (az storage account show-connection-string \
+  --resource-group $RESOURCE_GROUP \
+  --name           $FUN_STORAGE \
   --output tsv)
 
-# ── 5. Azure Container Registry ─────────────────────────────
-echo "▶  Creating ACR and building worker image"
+echo "   ✓ Connection strings retrieved"
+
+# ── 5. Azure Container Registry & Worker Image ─────────────────
+echo ""
+echo "▶  Step 5 — Creating ACR and building worker image"
+
 az acr create \
-  --resource-group "$RESOURCE_GROUP" \
-  --name           "$ACR_NAME" \
+  --resource-group $RESOURCE_GROUP \
+  --name           $ACR_NAME \
   --sku            Basic \
   --admin-enabled  true \
   --output none
 
+echo "   ✓ ACR created: $ACR_NAME"
+echo "   Building worker image (runs in cloud, no local Docker needed)..."
+
 az acr build \
-  --registry "$ACR_NAME" \
+  --registry $ACR_NAME \
   --image    image-worker:latest \
   ./worker
 
-ACR_PASSWORD=$(az acr credential show \
-  --name  "$ACR_NAME" \
+set ACR_PASSWORD (az acr credential show \
+  --name  $ACR_NAME \
   --query 'passwords[0].value' --output tsv)
 
-# ── 6. Azure Function App ────────────────────────────────────
-echo "▶  Creating Function App: $FUNCTION_APP"
+echo "   ✓ Worker image built and pushed: $ACR_NAME.azurecr.io/image-worker:latest"
+
+# ── 6. Azure Function App ──────────────────────────────────────
+echo ""
+echo "▶  Step 6 — Creating Function App: $FUNCTION_APP"
+
 az functionapp create \
-  --resource-group              "$RESOURCE_GROUP" \
-  --consumption-plan-location   "$LOCATION" \
-  --runtime                     python \
-  --runtime-version             3.11 \
-  --functions-version           4 \
-  --name                        "$FUNCTION_APP" \
-  --storage-account             "$FUN_STORAGE" \
-  --os-type                     Linux \
+  --resource-group            $RESOURCE_GROUP \
+  --consumption-plan-location $LOCATION \
+  --runtime                   python \
+  --runtime-version           3.11 \
+  --functions-version         4 \
+  --name                      $FUNCTION_APP \
+  --storage-account           $FUN_STORAGE \
+  --os-type                   Linux \
   --output none
 
-echo "▶  Configuring Function App settings"
+echo "   ✓ Function App created"
+
+echo "   Configuring app settings..."
+
 az functionapp config appsettings set \
-  --name           "$FUNCTION_APP" \
-  --resource-group "$RESOURCE_GROUP" \
+  --name           $FUNCTION_APP \
+  --resource-group $RESOURCE_GROUP \
   --settings \
     "AzureWebJobsStorage=$STORAGE_CONN" \
     "SERVICE_BUS_CONN_STR=$SB_CONN" \
@@ -146,36 +200,65 @@ az functionapp config appsettings set \
     "STORAGE_ACCOUNT_KEY=$STORAGE_KEY" \
   --output none
 
-# CORS — allow all origins (restrict in production)
+# CORS — wildcard for now; lock to SWA domain after Step 8
 az functionapp cors add \
-  --resource-group "$RESOURCE_GROUP" \
-  --name           "$FUNCTION_APP" \
+  --resource-group  $RESOURCE_GROUP \
+  --name            $FUNCTION_APP \
   --allowed-origins "*" \
   --output none
 
-echo "▶  Deploying Function App code"
-(cd api && func azure functionapp publish "$FUNCTION_APP" --python)
+echo "   Deploying function code..."
 
-FUNCTION_URL="https://${FUNCTION_APP}.azurewebsites.net/api"
+# --build remote lets Azure's Oryx build system handle dependencies
+# using the correct Python 3.11 runtime — local Python version doesn't matter
+cd api
+func azure functionapp publish $FUNCTION_APP --python --build remote --verbose
+cd ..
+
+# Verify all three functions were registered
+set FUNC_COUNT (az functionapp function list \
+  --name           $FUNCTION_APP \
+  --resource-group $RESOURCE_GROUP \
+  --query          'length(@)' --output tsv)
+
+if test $FUNC_COUNT -lt 3
+    echo ""
+    echo "❌  Only $FUNC_COUNT function(s) registered — expected 3."
+    echo "    Check api/requirements.txt contains all 4 packages:"
+    echo "      azure-functions==1.21.3"
+    echo "      azure-servicebus==7.12.0"
+    echo "      azure-storage-blob==12.19.0"
+    echo "      azure-data-tables==12.5.0"
+    echo "    Then re-run: cd api && func azure functionapp publish $FUNCTION_APP --python --build remote --verbose"
+    exit 1
+end
+
+set FUNCTION_URL "https://$FUNCTION_APP.azurewebsites.net/api"
+echo "   ✓ $FUNC_COUNT functions registered"
 echo "   ✓ Function App URL: $FUNCTION_URL"
 
-# ── 7. Container Apps environment ───────────────────────────
-echo "▶  Creating Container Apps environment"
+# ── 7. Container Apps Environment ─────────────────────────────
+echo ""
+echo "▶  Step 7 — Creating Container Apps environment"
+
 az containerapp env create \
-  --name           "$CONTAINER_ENV" \
-  --resource-group "$RESOURCE_GROUP" \
-  --location       "$LOCATION" \
+  --name           $CONTAINER_ENV \
+  --resource-group $RESOURCE_GROUP \
+  --location       $LOCATION \
   --output none
 
-echo "▶  Deploying Container App worker"
+echo "   ✓ Container Apps environment ready"
+
+echo "   Deploying worker container..."
+
 az containerapp create \
-  --name              "$CONTAINER_APP" \
-  --resource-group    "$RESOURCE_GROUP" \
-  --environment       "$CONTAINER_ENV" \
-  --image             "${ACR_NAME}.azurecr.io/image-worker:latest" \
-  --registry-server   "${ACR_NAME}.azurecr.io" \
-  --registry-username "$ACR_NAME" \
-  --registry-password "$ACR_PASSWORD" \
+  --name              $CONTAINER_APP \
+  --resource-group    $RESOURCE_GROUP \
+  --environment       $CONTAINER_ENV \
+  --image             "$ACR_NAME.azurecr.io/image-worker:latest" \
+  --registry-server   "$ACR_NAME.azurecr.io" \
+  --registry-username $ACR_NAME \
+  --registry-password $ACR_PASSWORD \
   --min-replicas 0 \
   --max-replicas 10 \
   --secrets \
@@ -186,14 +269,18 @@ az containerapp create \
     "STORAGE_CONN_STR=secretref:storage-conn" \
   --output none
 
-# ── 8. KEDA autoscaler ───────────────────────────────────────
-echo "▶  Configuring KEDA autoscaler (Service Bus queue depth)"
+echo "   ✓ Worker container deployed (min-replicas=0, scales to zero when idle)"
+
+# ── 8. KEDA Autoscaler ─────────────────────────────────────────
+echo ""
+echo "▶  Step 8 — Configuring KEDA autoscaler (Service Bus queue depth)"
+
 az containerapp update \
-  --name                  "$CONTAINER_APP" \
-  --resource-group        "$RESOURCE_GROUP" \
-  --scale-rule-name       servicebus-scaler \
-  --scale-rule-type       azure-servicebus \
-  --scale-rule-auth       "connection=sb-conn" \
+  --name            $CONTAINER_APP \
+  --resource-group  $RESOURCE_GROUP \
+  --scale-rule-name servicebus-scaler \
+  --scale-rule-type azure-servicebus \
+  --scale-rule-auth "connection=sb-conn" \
   --scale-rule-metadata \
     "queueName=$QUEUE_NAME" \
     "namespace=$SERVICE_BUS_NS" \
@@ -201,25 +288,83 @@ az containerapp update \
     "activationMessageCount=1" \
   --output none
 
-# ── 9. Done ──────────────────────────────────────────────────
+echo "   ✓ KEDA rule set: wake on 1 message, +1 replica per 5 messages"
+
+# ── 9. Frontend (Azure Static Web Apps) ────────────────────────
 echo ""
-echo "╔══════════════════════════════════════════════════════════════╗"
-echo "║  ✅  Deploy complete!                                        ║"
-echo "╠══════════════════════════════════════════════════════════════╣"
-echo "║                                                              ║"
-echo "║  API Base URL (paste into frontend/index.html):             ║"
-echo "║  $FUNCTION_URL"
-echo "║                                                              ║"
-echo "║  Next step — update your frontend:                          ║"
-echo "║  Change API_BASE in frontend/index.html to the URL above    ║"
-echo "║                                                              ║"
-echo "║  Quick test:                                                 ║"
-echo "║  az storage blob upload \\                                   ║"
-echo "║    --account-name $STORAGE_ACCOUNT \\                       ║"
-echo "║    --container-name images-input \\                         ║"
-echo "║    --name test.jpg --file ./test.jpg --auth-mode login      ║"
-echo "╚══════════════════════════════════════════════════════════════╝"
+echo "▶  Step 9 — Deploying frontend to Azure Static Web Apps"
+
+az staticwebapp create \
+  --name           swa-imageflow \
+  --resource-group $RESOURCE_GROUP \
+  --location       "westeurope" \
+  --output none
+
+set SWA_TOKEN (az staticwebapp secrets list \
+  --name           swa-imageflow \
+  --resource-group $RESOURCE_GROUP \
+  --query          "properties.apiKey" \
+  --output tsv)
+
+swa deploy ./frontend \
+  --deployment-token $SWA_TOKEN \
+  --env production
+
+set SWA_HOSTNAME (az staticwebapp show \
+  --name           swa-imageflow \
+  --resource-group $RESOURCE_GROUP \
+  --query          defaultHostname \
+  --output tsv)
+
+echo "   ✓ Frontend deployed: https://$SWA_HOSTNAME"
+
+# ── 10. Lock CORS to SWA domain ────────────────────────────────
+echo ""
+echo "▶  Step 10 — Locking CORS to SWA domain"
+
+az functionapp cors remove \
+  --resource-group  $RESOURCE_GROUP \
+  --name            $FUNCTION_APP \
+  --allowed-origins "*" \
+  --output none
+
+az functionapp cors add \
+  --resource-group  $RESOURCE_GROUP \
+  --name            $FUNCTION_APP \
+  --allowed-origins "https://$SWA_HOSTNAME" \
+  --output none
+
+echo "   ✓ CORS locked to https://$SWA_HOSTNAME"
+
+# ── 11. Done ───────────────────────────────────────────────────
+echo ""
+echo "╔══════════════════════════════════════════════════════════════════╗"
+echo "║  ✅  Deploy complete!                                            ║"
+echo "╠══════════════════════════════════════════════════════════════════╣"
+echo "║                                                                  ║"
+echo "║  Frontend:                                                       ║"
+echo "║    https://$SWA_HOSTNAME"
+echo "║                                                                  ║"
+echo "║  API Base URL:                                                   ║"
+echo "║    $FUNCTION_URL"
+echo "║                                                                  ║"
+echo "║  Quick smoke test:                                               ║"
+echo "║    curl -X POST $FUNCTION_URL/upload \\"
+echo "║      -F 'images=@./test.jpg' \\"
+echo "║      -F 'operation=resize' \\"
+echo "║      -F 'format=webp' \\"
+echo "║      -F 'width=800'"
+echo "║                                                                  ║"
+echo "║  Check worker logs:                                              ║"
+echo "║    az containerapp logs show \\"
+echo "║      --name $CONTAINER_APP \\"
+echo "║      --resource-group $RESOURCE_GROUP --follow"
+echo "║                                                                  ║"
+echo "║  Tear down everything:                                           ║"
+echo "║    az group delete --name $RESOURCE_GROUP --yes --no-wait"
+echo "╚══════════════════════════════════════════════════════════════════╝"
 echo ""
 
-# Write the API URL to a file so you can reference it later
-echo "$FUNCTION_URL" > .function-url
+# Persist URLs for later reference
+echo $FUNCTION_URL    > .function-url
+echo $SWA_HOSTNAME    > .swa-hostname
