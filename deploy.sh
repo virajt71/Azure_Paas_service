@@ -42,6 +42,12 @@ if not command -q func
     exit 1
 end
 
+if not command -q swa
+    echo "❌  Azure Static Web Apps CLI not found."
+    echo "    Install: npm install -g @azure/static-web-apps-cli"
+    exit 1
+end
+
 if not az account show >/dev/null 2>&1
     echo "❌  Not logged in to Azure. Run: az login"
     exit 1
@@ -200,7 +206,7 @@ az functionapp config appsettings set \
     "STORAGE_ACCOUNT_KEY=$STORAGE_KEY" \
   --output none
 
-# CORS — wildcard for now; lock to SWA domain after Step 8
+# CORS — wildcard for now; locked to SWA domain after Step 9
 az functionapp cors add \
   --resource-group  $RESOURCE_GROUP \
   --name            $FUNCTION_APP \
@@ -306,7 +312,13 @@ set SWA_TOKEN (az staticwebapp secrets list \
   --query          "properties.apiKey" \
   --output tsv)
 
-swa deploy ./frontend \
+# --app-location points at the static files folder.
+# --output-location "." prevents SWA CLI from auto-detecting the sibling
+# api/ directory and trying to deploy it as a Node.js API — the Python
+# Function App is already deployed separately in Step 6.
+swa deploy \
+  --app-location    ./frontend \
+  --output-location "." \
   --deployment-token $SWA_TOKEN \
   --env production
 
@@ -366,5 +378,6 @@ echo "╚═══════════════════════�
 echo ""
 
 # Persist URLs for later reference
-echo $FUNCTION_URL    > .function-url
-echo $SWA_HOSTNAME    > .swa-hostname
+# echo $FUNCTION_URL    > .function-url
+# echo $SWA_HOSTNAME    > .swa-hostname
+
