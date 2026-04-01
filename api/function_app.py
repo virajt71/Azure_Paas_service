@@ -12,20 +12,35 @@ from azure.data.tables import TableServiceClient
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
 SERVICE_BUS_CONN_STR = os.environ["SERVICE_BUS_CONN_STR"]
-STORAGE_CONN_STR      = os.environ["STORAGE_CONN_STR"]
-STORAGE_ACCOUNT_NAME  = os.environ["STORAGE_ACCOUNT_NAME"]
-STORAGE_ACCOUNT_KEY   = os.environ["STORAGE_ACCOUNT_KEY"]
-QUEUE_NAME        = "image-processing-queue"
-INPUT_CONTAINER   = "images-input"
-OUTPUT_CONTAINER  = "images-output"
-TABLE_NAME        = "imagejobs"
+STORAGE_CONN_STR     = os.environ["STORAGE_CONN_STR"]
+STORAGE_ACCOUNT_NAME = os.environ["STORAGE_ACCOUNT_NAME"]
+STORAGE_ACCOUNT_KEY  = os.environ["STORAGE_ACCOUNT_KEY"]
+
+QUEUE_NAME       = "image-processing-queue"
+INPUT_CONTAINER  = "images-input"
+OUTPUT_CONTAINER = "images-output"
+TABLE_NAME       = "imagejobs"
+
+# ── CORS ──────────────────────────────────────────────────────
+# ALLOWED_ORIGIN is set in app settings:
+#   - During deploy: "*"  (temporary, locked to SWA hostname in finalization step)
+#   - Production:    "https://<swa-hostname>.azurestaticapps.net"
+# Never hard-code "*" in production; the deploy script tightens this after the
+# SWA hostname is known.
+_ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "*")
 
 CORS_HEADERS = {
-    "Access-Control-Allow-Origin":  "*",
+    "Access-Control-Allow-Origin":  _ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Content-Type": "application/json",
 }
+
+
+def _cors(status: int = 200, body: str = "") -> func.HttpResponse:
+    """Return a bare CORS pre-flight or error response."""
+    return func.HttpResponse(body, status_code=status, headers=CORS_HEADERS)
+
 
 # ─────────────────────────────────────────────────────────
 # POST /api/upload
@@ -35,7 +50,7 @@ CORS_HEADERS = {
 @app.route(route="upload", methods=["POST", "OPTIONS"])
 def upload(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
-        return func.HttpResponse(status_code=200, headers=CORS_HEADERS)
+        return _cors()
 
     logging.info("POST /api/upload received")
 
@@ -44,7 +59,7 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
         if not files:
             return func.HttpResponse(
                 json.dumps({"error": "No images provided"}),
-                status_code=400, headers=CORS_HEADERS
+                status_code=400, headers=CORS_HEADERS,
             )
 
         operation = req.form.get("operation", "original")
@@ -55,10 +70,10 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
         job_id    = str(uuid.uuid4())
         blob_name = f"{job_id}_{file.filename}"
 
-        # ── 1. Upload raw image to images-input ───────────────────────────
+        # 1. Upload raw image → images-input
         blob_service = BlobServiceClient.from_connection_string(STORAGE_CONN_STR)
         blob_service.get_blob_client(
-            container=INPUT_CONTAINER, blob=blob_name
+            container=INPUT_CONTAINER, blob=blob_name,
         ).upload_blob(
             file.stream.read(),
             metadata={
@@ -66,11 +81,11 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
                 "operation": operation,
                 "format":    fmt,
                 "width":     width,
-            }
+            },
         )
-        logging.info(f"Uploaded {blob_name} to {INPUT_CONTAINER}")
+        logging.info(f"Uploaded {blob_name} → {INPUT_CONTAINER}")
 
-        # ── 2. Write job record to Table Storage (status = queued) ────────
+        # 2. Write job record → Table Storage (status = queued)
         table_svc = TableServiceClient.from_connection_string(STORAGE_CONN_STR)
         tbl = table_svc.get_table_client(TABLE_NAME)
         try:
@@ -79,27 +94,27 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
             pass  # table already exists
 
         tbl.upsert_entity({
-            "PartitionKey":      "jobs",
-            "RowKey":            job_id,
-            "status":            "queued",
-            "blobName":          blob_name,
-            "operation":         operation,
-            "format":            fmt,
-            "width":             width,
-            "originalFilename":  file.filename,
+            "PartitionKey":     "jobs",
+            "RowKey":           job_id,
+            "status":           "queued",
+            "blobName":         blob_name,
+            "operation":        operation,
+            "format":           fmt,
+            "width":            width,
+            "originalFilename": file.filename,
         })
         logging.info(f"Job {job_id} recorded as queued")
 
         return func.HttpResponse(
             json.dumps({"jobId": job_id}),
-            status_code=200, headers=CORS_HEADERS
+            status_code=200, headers=CORS_HEADERS,
         )
 
     except Exception as exc:
-        logging.error(f"Upload error: {exc}")
+        logging.exception(f"Upload error: {exc}")
         return func.HttpResponse(
             json.dumps({"error": str(exc)}),
-            status_code=500, headers=CORS_HEADERS
+            status_code=500, headers=CORS_HEADERS,
         )
 
 
@@ -111,7 +126,7 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
 @app.route(route="status/{jobId}", methods=["GET", "OPTIONS"])
 def status(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
-        return func.HttpResponse(status_code=200, headers=CORS_HEADERS)
+        return _cors()
 
     job_id = req.route_params.get("jobId")
     logging.info(f"GET /api/status/{job_id}")
@@ -119,11 +134,11 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
     try:
         table_svc = TableServiceClient.from_connection_string(STORAGE_CONN_STR)
         entity = table_svc.get_table_client(TABLE_NAME).get_entity(
-            partition_key="jobs", row_key=job_id
+            partition_key="jobs", row_key=job_id,
         )
 
         job_status = entity.get("status", "queued")
-        payload = {"status": job_status}
+        payload: dict = {"status": job_status}
 
         if job_status == "done":
             output_blob = entity["outputBlob"]
@@ -135,7 +150,7 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
                 permission=BlobSasPermissions(read=True),
                 expiry=datetime.now(timezone.utc) + timedelta(hours=1),
             )
-            payload["outputUrl"]  = (
+            payload["outputUrl"] = (
                 f"https://{STORAGE_ACCOUNT_NAME}.blob.core.windows.net"
                 f"/{OUTPUT_CONTAINER}/{output_blob}?{sas}"
             )
@@ -145,41 +160,45 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
             payload["message"] = entity.get("errorMessage", "Processing failed")
 
         return func.HttpResponse(
-            json.dumps(payload), status_code=200, headers=CORS_HEADERS
+            json.dumps(payload), status_code=200, headers=CORS_HEADERS,
         )
 
     except Exception as exc:
-        logging.error(f"Status error: {exc}")
+        logging.exception(f"Status error: {exc}")
         return func.HttpResponse(
             json.dumps({"error": str(exc)}),
-            status_code=500, headers=CORS_HEADERS
+            status_code=500, headers=CORS_HEADERS,
         )
 
 
 # ─────────────────────────────────────────────────────────
-# Blob trigger → Service Bus
-# Fires when a new blob lands in images-input.
-# Reads the metadata written by the upload function so the
-# worker knows which operation/format to apply.
+# Blob trigger  images-input/{name}  →  Service Bus
+#
+# IMPORTANT: The `connection` attribute references the app setting
+# "AzureWebJobsStorage".  In both deploy scripts this is set to
+# STORAGE_CONN (the stgimgpipeline connection string), NOT to the
+# Function runtime storage (stgfunruntime).  This is intentional:
+# the blob trigger must watch the *image* storage account, not the
+# internal runtime account.
 # ─────────────────────────────────────────────────────────
 @app.blob_trigger(
     arg_name="myblob",
     path=f"{INPUT_CONTAINER}/{{name}}",
-    connection="AzureWebJobsStorage"
+    connection="AzureWebJobsStorage",
 )
-def blob_trigger(myblob: func.InputStream):
+def blob_trigger(myblob: func.InputStream) -> None:
+    blob_leaf = myblob.name.split("/")[-1]
     logging.info(f"Blob trigger: {myblob.name} ({myblob.length} bytes)")
 
     try:
         blob_service = BlobServiceClient.from_connection_string(STORAGE_CONN_STR)
         props = blob_service.get_blob_client(
-            container=INPUT_CONTAINER,
-            blob=myblob.name.split("/")[-1]
+            container=INPUT_CONTAINER, blob=blob_leaf,
         ).get_blob_properties()
         meta = props.metadata or {}
 
         message = json.dumps({
-            "blobName":        myblob.name.split("/")[-1],
+            "blobName":        blob_leaf,
             "jobId":           meta.get("jobId", ""),
             "operation":       meta.get("operation", "original"),
             "format":          meta.get("format", "jpg"),
@@ -191,8 +210,8 @@ def blob_trigger(myblob: func.InputStream):
         with ServiceBusClient.from_connection_string(SERVICE_BUS_CONN_STR) as sb:
             with sb.get_queue_sender(QUEUE_NAME) as sender:
                 sender.send_messages(ServiceBusMessage(message))
-                logging.info(f"Enqueued job for: {myblob.name.split('/')[-1]}")
+                logging.info(f"Enqueued job for: {blob_leaf}")
 
     except Exception as exc:
-        logging.error(f"Blob trigger error: {exc}")
-        raise
+        logging.exception(f"Blob trigger error: {exc}")
+        raise  # re-raise so the Functions host retries
