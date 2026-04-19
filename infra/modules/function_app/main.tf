@@ -47,6 +47,6 @@ resource "azurerm_linux_function_app" "this" {
       STORAGE_ACCOUNT_KEY      = var.storage_account_key
       # APPINSIGHTS_INSTRUMENTATIONKEY = var.appinsights_instrumentation_key
     },
-    var.extra_app_settings
+    # var.extra_app_settings
   )
 }
