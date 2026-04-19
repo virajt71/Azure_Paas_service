@@ -18,14 +18,14 @@ module "stgimgpipeline" {
 module "images-input_container" {
   source = "../modules/storage/container"
 
-  name = "images-input"
+  name               = "images-input"
   storage_account_id = module.stgimgpipeline.storage_account_id
 }
 
 module "images-output_container" {
   source = "../modules/storage/container"
 
-  name = "images-output"
+  name               = "images-output"
   storage_account_id = module.stgimgpipeline.storage_account_id
 }
 
@@ -56,8 +56,8 @@ module "service_queue" {
 
 variable "github_pat" {
   description = "Github PAT access token"
-  type      = string
-  sensitive = true
+  type        = string
+  sensitive   = true
 }
 
 module "acr" {
@@ -72,15 +72,15 @@ module "acr" {
   dockerfile_path = "Dockerfile"
   context_path    = "https://github.com/virajt71/Azure_Paas_service#develop:worker"
   github_pat      = var.github_pat
-  image_names     = ["image-worker:{{.Run.ID}}"] 
+  image_names     = ["image-worker:{{.Run.ID}}"]
 }
 
 module "container_app_env" {
   source = "../modules/containerapp/env"
 
-  name = "cae-image-pipeline"
-  location = module.resource_group.location
-  resource_group_name = module.resource_group.resource_group_name
+  name                = "cae-image-pipeline"
+  location            = module.resource_group.location
+  resource_group_name = module.resource_group.name
 }
 
 module "static_web_app" {
@@ -89,7 +89,6 @@ module "static_web_app" {
   name                = "swa-imageflow"
   location            = "westeurope"
   resource_group_name = module.resource_group.name
-
 }
 
 module "function_app" {
@@ -97,12 +96,14 @@ module "function_app" {
 
   name                = "service-plan"
   location            = module.resource_group.location
-  resource_group_name = module.resource_group.resource_group_id
+  resource_group_name = module.resource_group.name
 
   function_app_name    = "fun-image-trigger"
   storage_account_name = module.stgfunruntime.Storage_account_name
-  primary_access_key   = module.stgfunruntime.sas
+  primary_access_key   = module.stgfunruntime.primary_access_key
 
-  storage_conn = module.service_bus.conn_str
-  sb_conn      = module.stgimgpipeline.conn_str
+  runtime_storage_connection_string = module.stgfunruntime.primary_connection_string
+  service_bus_connection_string     = module.service_bus.primary_connection_string
+  storage_connection_string         = module.stgimgpipeline.primary_connection_string
+  storage_account_key               = module.stgfunruntime.primary_access_key
 }
