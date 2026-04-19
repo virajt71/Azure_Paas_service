@@ -3,7 +3,12 @@ variable "name" {
   type = string
 }
 
-variable "ServiceBus_namespace_id" {
+variable "location" {
   description = "Resource location"
+  type = string
+}
+
+variable "resource_group_name" {
+  description = "Resource Group name"
   type = string
 }

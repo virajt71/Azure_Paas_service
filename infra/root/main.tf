@@ -7,7 +7,7 @@ module "resource_group" {
 }
 
 module "stgimgpipeline" {
-  source = "../modules/storage_account"
+  source = "../modules/storage/account"
 
   name                = "stgimgpipeline"
   location            = local.location
@@ -15,8 +15,22 @@ module "stgimgpipeline" {
   account_tier        = "Standard"
 }
 
+module "images-input_container" {
+  source = "../modules/storage/container"
+
+  name = "images-input"
+  storage_account_id = module.stgimgpipeline.storage_account_id
+}
+
+module "images-output_container" {
+  source = "../modules/storage/container"
+
+  name = "images-output"
+  storage_account_id = module.stgimgpipeline.storage_account_id
+}
+
 module "stgfunruntime" {
-  source = "../modules/storage_account"
+  source = "../modules/storage/account"
 
   name                = "stgfunruntime"
   location            = local.location
@@ -25,7 +39,7 @@ module "stgfunruntime" {
 }
 
 module "service_bus" {
-  source = "../modules/service_bus"
+  source = "../modules/service_bus/bus"
 
   name                = "sb-image-pipeline"
   location            = module.resource_group.location
@@ -34,7 +48,7 @@ module "service_bus" {
 }
 
 module "service_queue" {
-  source = "../modules/service_bus_queue"
+  source = "../modules/service_bus/queue"
 
   name                    = "image-processing-queue"
   ServiceBus_namespace_id = module.service_bus.servicebus_id
@@ -55,10 +69,18 @@ module "acr" {
   sku                 = "Basic"
   admin_enabled       = true
 
-  dockerfile_path = "worker/Dockerfile"
+  dockerfile_path = "Dockerfile"
   context_path    = "https://github.com/virajt71/Azure_Paas_service#develop:worker"
   github_pat      = var.github_pat
   image_names     = ["image-worker:{{.Run.ID}}"] 
+}
+
+module "container_app_env" {
+  source = "../modules/containerapp/env"
+
+  name = "cae-image-pipeline"
+  location = module.resource_group.location
+  resource_group_name = module.resource_group.resource_group_name
 }
 
 module "static_web_app" {
@@ -68,4 +90,19 @@ module "static_web_app" {
   location            = "westeurope"
   resource_group_name = module.resource_group.name
 
+}
+
+module "function_app" {
+  source = "../modules/function_app"
+
+  name                = "service-plan"
+  location            = module.resource_group.location
+  resource_group_name = module.resource_group.resource_group_id
+
+  function_app_name    = "fun-image-trigger"
+  storage_account_name = module.stgfunruntime.Storage_account_name
+  primary_access_key   = module.stgfunruntime.sas
+
+  storage_conn = module.service_bus.conn_str
+  sb_conn      = module.stgimgpipeline.conn_str
 }
