@@ -51,7 +51,7 @@ module "service_queue" {
   source = "../modules/service_bus/queue"
 
   name                    = "image-processing-queue"
-  ServiceBus_namespace_id = module.service_bus.servicebus_id
+  servicebus_namespace_id = module.service_bus.servicebus_id
 }
 
 variable "github_pat" {
