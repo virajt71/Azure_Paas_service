@@ -1,50 +1,33 @@
 variable "name" {
-  description = "ACR name"
-  type        = string
+  type = string
 }
 
 variable "location" {
-  description = "location"
-  type        = string
+  type = string
 }
 
 variable "resource_group_name" {
-  description = "Resource Group Name"
-  type        = string
+  type = string
 }
 
 variable "sku" {
-  description = "ACR sku"
-  type        = string
+  type = string
 }
 
 variable "admin_enabled" {
-  description = "enable admin user"
-  type        = bool
-}
-
-variable "os" {
-  description = "container platform OS"
-  type        = string
-  default     = "Linux"
+  type = bool
 }
 
 variable "dockerfile_path" {
-  description = "Dockerfile location"
-  type        = string
+  type    = string
+  default = "Dockerfile"
 }
 
 variable "context_path" {
-  description = "Repo URL"
-  type        = string
+  type    = string
+  default = "https://github.com/virajt71/Azure_Paas_service#develop:worker"
 }
 
 variable "github_pat" {
-  description = "Github PAT access token"
-  type        = string
-  sensitive   = true
-}
-
-variable "image_names" {
-  type = list(string)
+  type = string
 }
