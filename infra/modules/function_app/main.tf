@@ -14,6 +14,8 @@ resource "azurerm_linux_function_app" "this" {
   storage_account_access_key = var.fun_storage_acces_key
   service_plan_id            = azurerm_service_plan.this.id
 
+  functions_extension_version = "~4"
+
   site_config {
     application_stack {
       python_version = "3.11"
@@ -26,8 +28,6 @@ resource "azurerm_linux_function_app" "this" {
 
   app_settings = {
     FUNCTIONS_WORKER_RUNTIME    = "python"
-    FUNCTIONS_EXTENSION_VERSION = "~4"
-    WEBSITE_RUN_FROM_PACKAGE    = "1"
     AzureWebJobsStorage         = "DefaultEndpointsProtocol=https;AccountName=${var.fun_storage_name};AccountKey=${var.fun_storage_acces_key};EndpointSuffix=core.windows.net"
     SERVICE_BUS_CONN_STR        = var.servicebus_connection_string
     STORAGE_CONN_STR            = var.storage_connection_string
