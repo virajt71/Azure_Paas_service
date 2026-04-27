@@ -1,0 +1,40 @@
+name: Terraform Apply
+
+on:
+    push:
+        branches: [ develop ]
+        paths:
+            - "infra/**"
+
+permissions:
+    contents: read
+
+env:
+    ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
+    ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
+    ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+    ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
+
+jobs:
+    apply:
+        name: Apply
+        runs-on: ubuntu-latest
+        environment: production # requires manual approval in GitHub env settings
+        defaults:
+            run:
+                working-directory: infra/root
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: hashicorp/setup-terraform@v3
+              with:
+                  terraform_version: "1.14.9"
+
+            - name: Init
+              run: terraform init
+
+            - name: Apply
+              run: |
+                  terraform apply -auto-approve \
+                    -var="github_pat=${{ secrets.PAT_GITHUB }}"

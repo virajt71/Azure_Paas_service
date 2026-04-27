@@ -1,5 +1,3 @@
-
-
 resource "azurerm_container_registry" "this" {
   name                = var.name
   location            = var.location
@@ -9,19 +7,18 @@ resource "azurerm_container_registry" "this" {
 }
 
 resource "azurerm_container_registry_task" "this" {
-  name = var.name
+  name                  = "build-image-worker"
   container_registry_id = azurerm_container_registry.this.id
 
   platform {
-    os = var.os
+    os = "Linux"
   }
 
   docker_step {
     dockerfile_path      = var.dockerfile_path
     context_path         = var.context_path
-    # If repo is private, use a PAT (store it securely!)
     context_access_token = var.github_pat
-    image_names          = var.image_names
+    image_names          = ["image-worker:latest"]
   }
 }
 

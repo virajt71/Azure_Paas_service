@@ -1,24 +1,11 @@
 locals {
-  location       = "northeurope"
-  name_prefix    = "imageflow"
-  admin_username = "azureuser"
+  resource_group = "rg_image"
+  location       = "eastasia"
+  queue_name     = "image-processing-queue"
+
   common_tags = {
-    managed_by = "terraform"
+    project     = "imageflow"
+    environment = "production"
+    managed_by  = "terraform"
   }
 }
-
-variable "swa_location" {
-  description = "Location for Static Web App (limited region support)"
-  type        = string
-  default     = "westeurope"
-}
-
-variable "subscription_id" {
-  type = string
-}
-
-# variable "github_pat" {
-#   description = "GitHub PAT for ACR task to pull private repo"
-#   type        = string
-#   sensitive   = true
-# }

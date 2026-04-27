@@ -1,67 +1,43 @@
 variable "name" {
-  description = "Service plan name"
-  type        = string
+  type = string
 }
 
 variable "location" {
-  description = "location"
-  type        = string
+  type = string
 }
 
 variable "resource_group_name" {
-  description = "Resource group name"
-  type        = string
+  type = string
 }
 
-variable "os_type" {
-  description = ""
-  type        = string
-  default     = "Linux"
+variable "fun_app_name" {
+  type = string
 }
 
-variable "sku_name" {
-  description = "SKU plan"
-  type        = string
-  default     = "Y1"
+variable "fun_storage_name" {
+  type = string
 }
 
-variable "function_app_name" {
-  description = "function app name"
-  type        = string
+variable "fun_storage_acces_key" {
+  type = string
 }
 
-variable "storage_account_name" {
-  description = "SA name"
-  type        = string
-}
-
-variable "primary_access_key" {
-  description = "SA SAS"
-  type        = string
-}
-
-variable "python_version" {
-  description = "python version"
-  type        = string
-  default     = "3.11"
-}
-
-variable "runtime_storage_connection_string" {
-  description = "storage connection"
-  type        = string
-}
-
-variable "service_bus_connection_string" {
-  description = "service bus connection"
-  type        = string
+variable "servicebus_connection_string" {
+  type = string
 }
 
 variable "storage_connection_string" {
-  description = "storage connection string"
-  type        = string
+  type = string
 }
 
-variable "storage_account_key" {
-  description = "storage account key"
-  type        = string
+variable "storage_name" {
+  type = string
+}
+
+variable "storage_acces_key" {
+  type = string
+}
+
+variable "default_host_name" {
+  type = string
 }
