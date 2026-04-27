@@ -2,7 +2,7 @@ name: Deploy API (Azure Function)
 
 on:
     push:
-        branches: [ main ]
+        branches: [ develop ]
         paths:
             - "api/**"
             - ".github/workflows/api-deploy.yml"
