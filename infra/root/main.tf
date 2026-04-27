@@ -80,6 +80,12 @@ module "container_app" {
   depends_on = [module.acr]
 }
 
+resource "time_sleep" "wait_30_seconds" {
+  depends_on = [module.static_web_app, module.stgfunruntime]
+
+  destroy_duration = "60s"
+}
+
 module "function_app" {
   source              = "../modules/function_app"
   name                = "asp-image-pipeline"
@@ -97,5 +103,5 @@ module "function_app" {
   storage_name                 = module.stgimgpipeline.sa_name
   storage_acces_key            = module.stgimgpipeline.sa_primary_key
 
-  depends_on = [module.static_web_app, module.stgfunruntime]
+  depends_on = [time_sleep.wait_30_seconds]
 }
