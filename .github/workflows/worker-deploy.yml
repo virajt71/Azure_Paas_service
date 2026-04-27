@@ -2,7 +2,7 @@ name: Deploy Worker (Container App)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ develop ]
     paths:
       - "worker/**"
       - ".github/workflows/worker-deploy.yml"
