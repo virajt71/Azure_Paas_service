@@ -22,7 +22,7 @@ resource "azurerm_linux_function_app" "this" {
     }
 
     cors {
-      allowed_origins = ["https://${var.default_host_name}"]
+      allowed_origins = ["*"]
     }
   }
 
