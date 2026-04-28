@@ -96,8 +96,6 @@ module "function_app" {
   fun_storage_name      = module.stgfunruntime.sa_name
   fun_storage_acces_key = module.stgfunruntime.sa_primary_key
 
-  allowed_origin = "*"
-
   servicebus_connection_string = module.service_bus.default_primary_connection_string
   storage_connection_string    = module.stgimgpipeline.sa_conn_string
   storage_name                 = module.stgimgpipeline.sa_name
