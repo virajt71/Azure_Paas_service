@@ -11,6 +11,8 @@ on:
 
 env:
   RESOURCE_GROUP: rg_image
+  AZURE_FUNCTIONAPP_PACKAGE_PATH: '.'       # set this to the path to your function app project, defaults to the repository root
+  PYTHON_VERSION: '3.11'                    # set this to the python version to use (e.g. '3.6', '3.7', '3.8')
 
 jobs:
   deploy:
@@ -37,20 +39,24 @@ jobs:
             --query "[0].name" --output tsv)
           echo "func_name=$FUNC_NAME" >> $GITHUB_OUTPUT
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python ${{ env.PYTHON_VERSION }} Environment
+        uses: actions/setup-python@v4
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
 
       # Build a deployable package (dependencies included)
-      - name: Build package
+      - name: 'Resolve Project Dependencies Using Pip'
         working-directory: api
+        shell: bash
         run: |
+          pushd './${{ env.AZURE_FUNCTIONAPP_PACKAGE_PATH }}'
           python -m pip install --upgrade pip
-          pip install -r requirements.txt --target .python_packages/lib/site-packages
-          zip -r ../functionapp.zip . -x "*.git*" "*__pycache__*" "*.pytest_cache*"
+          pip install -r requirements.txt --target=".python_packages/lib/site-packages"
+          popd
 
       - name: Deploy to Azure Functions
         uses: Azure/functions-action@v1
         with:
           app-name: ${{ steps.resolve.outputs.func_name }}
-          package: functionapp.zip
+          package: ${{ env.AZURE_FUNCTIONAPP_PACKAGE_PATH }}
+          
