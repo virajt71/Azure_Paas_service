@@ -1,10 +1,11 @@
 name: Terraform Apply
 
 on:
-    push:
-        branches: [ develop ]
-        paths:
-            - "infra/**"
+  workflow_dispatch:
+  push:
+    branches: [ develop ]
+    paths:
+      - "infra/**"
 
 permissions:
     contents: read

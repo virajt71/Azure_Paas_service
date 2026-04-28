@@ -1,6 +1,7 @@
 name: Deploy Worker (Container App)
 
 on:
+  workflow_dispatch:
   push:
     branches: [ develop ]
     paths:
