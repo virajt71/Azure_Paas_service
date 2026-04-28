@@ -22,16 +22,16 @@ resource "azurerm_linux_function_app" "this" {
     }
 
     cors {
-      allowed_origins = ["*"]
+      allowed_origins = [var.allowed_origin]
     }
   }
 
   app_settings = {
-    FUNCTIONS_WORKER_RUNTIME    = "python"
-    AzureWebJobsStorage         = "DefaultEndpointsProtocol=https;AccountName=${var.fun_storage_name};AccountKey=${var.fun_storage_acces_key};EndpointSuffix=core.windows.net"
-    SERVICE_BUS_CONN_STR        = var.servicebus_connection_string
-    STORAGE_CONN_STR            = var.storage_connection_string
-    STORAGE_ACCOUNT_NAME        = var.storage_name
-    STORAGE_ACCOUNT_KEY         = var.storage_acces_key
+    FUNCTIONS_WORKER_RUNTIME = "python"
+    AzureWebJobsStorage      = "DefaultEndpointsProtocol=https;AccountName=${var.fun_storage_name};AccountKey=${var.fun_storage_acces_key};EndpointSuffix=core.windows.net"
+    SERVICE_BUS_CONN_STR     = var.servicebus_connection_string
+    STORAGE_CONN_STR         = var.storage_connection_string
+    STORAGE_ACCOUNT_NAME     = var.storage_name
+    STORAGE_ACCOUNT_KEY      = var.storage_acces_key
   }
 }

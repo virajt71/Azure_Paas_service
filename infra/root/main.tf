@@ -81,7 +81,7 @@ module "container_app" {
 }
 
 resource "time_sleep" "wait_30_seconds" {
-  depends_on = [module.static_web_app, module.stgfunruntime]
+  depends_on = [module.static_web_app, module.stgimgpipeline, module.container_app]
 
   destroy_duration = "60s"
 }
@@ -96,7 +96,7 @@ module "function_app" {
   fun_storage_name      = module.stgfunruntime.sa_name
   fun_storage_acces_key = module.stgfunruntime.sa_primary_key
 
-  default_host_name = module.static_web_app.static_web_app_host_name
+  allowed_origin = "*"
 
   servicebus_connection_string = module.service_bus.default_primary_connection_string
   storage_connection_string    = module.stgimgpipeline.sa_conn_string

@@ -38,6 +38,7 @@ variable "storage_acces_key" {
   type = string
 }
 
-variable "default_host_name" {
-  type = string
+variable "allowed_origin" {
+  type        = string
+  description = "Exact origin to allow, e.g. https://zealous-hill-078f1a100.7.azurestaticapps.net"
 }

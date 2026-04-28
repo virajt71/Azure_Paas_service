@@ -38,3 +38,23 @@ jobs:
               run: |
                   terraform apply -auto-approve \
                     -var="github_pat=${{ secrets.PAT_GITHUB }}"
+
+            - name: Lock CORS to SWA hostname
+              run: |
+                FUNC_NAME=$(az functionapp list \
+                    --resource-group rg_image \
+                    --query "[0].name" --output tsv)
+
+                SWA_HOSTNAME=$(az staticwebapp list \
+                    --resource-group rg_image \
+                    --query "[0].defaultHostname" --output tsv)
+
+                az functionapp cors remove \
+                    --resource-group rg_image \
+                    --name $FUNC_NAME \
+                    --allowed-origins "*"
+
+                az functionapp cors add \
+                    --resource-group rg_image \
+                    --name $FUNC_NAME \
+                    --allowed-origins "https://$SWA_HOSTNAME"
