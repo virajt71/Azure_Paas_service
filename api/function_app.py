@@ -165,7 +165,7 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
 @app.blob_trigger(
     arg_name="myblob",
     path=f"{INPUT_CONTAINER}/{{name}}",
-    connection="AzureWebJobsStorage"
+    connection="STORAGE_CONN_STR"
 )
 def blob_trigger(myblob: func.InputStream):
     logging.info(f"Blob trigger: {myblob.name} ({myblob.length} bytes)")
