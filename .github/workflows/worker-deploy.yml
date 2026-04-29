@@ -57,5 +57,5 @@ jobs:
           az containerapp update \
             --name           ${{ steps.resolve.outputs.ca_name }} \
             --resource-group $RESOURCE_GROUP \
-            --image          ${{ steps.resolve.outputs.acr_name }}.azurecr.io/image-worker:${{ github.sha }} \
+            --image          ${{ steps.resolve.outputs.acr_name }}.azurecr.io/image-worker:latest \
             --revision-suffix gh-${{ github.run_number }}
