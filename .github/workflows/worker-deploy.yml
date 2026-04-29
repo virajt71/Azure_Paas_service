@@ -48,7 +48,6 @@ jobs:
         run: |
           az acr build \
             --registry ${{ steps.resolve.outputs.acr_name }} \
-            --image    image-worker:${{ github.sha }} \
             --image    image-worker:latest \
             ./worker
 
