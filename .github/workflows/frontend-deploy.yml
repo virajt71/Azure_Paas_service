@@ -1,6 +1,10 @@
 name: Deploy Frontend (SWA)
 
 on:
+  workflow_run:
+    workflows: [ "Deploy API (Azure Function)", "Deploy Worker (Container App)" ]
+    types: [ completed ]
+    branches: [ develop ]
   workflow_dispatch:
   push:
     branches: [ develop ]
@@ -13,6 +17,8 @@ env:
 
 jobs:
   deploy:
+    if: ${{ github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success' }}
     name: Deploy to Azure Static Web Apps
     runs-on: ubuntu-latest
 

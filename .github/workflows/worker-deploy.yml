@@ -1,6 +1,10 @@
 name: Deploy Worker (Container App)
 
 on:
+  workflow_run:
+    workflows: [ "Terraform Apply" ]
+    types: [ completed ]
+    branches: [ develop ]
   workflow_dispatch:
   push:
     branches: [ develop ]
@@ -13,6 +17,8 @@ env:
 
 jobs:
   build-and-deploy:
+    if: ${{ github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success' }}
     name: Build image & update revision
     runs-on: ubuntu-latest
 
