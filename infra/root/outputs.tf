@@ -17,3 +17,12 @@ output "swa_deploy_token" {
   value     = module.static_web_app.static_web_app_api_key
   sensitive = true
 }
+
+# ADD
+output "namespace_id" {
+  value = azurerm_servicebus_namespace.this.id
+}
+
+output "fqns" {
+  value = "${azurerm_servicebus_namespace.this.name}.servicebus.windows.net"
+}

@@ -24,14 +24,21 @@ variable "acr_admin_password" {
   sensitive = true
 }
 
+# KEDA scaler auth only — not passed into container env
 variable "servicebus_connection_string" {
   type      = string
   sensitive = true
 }
 
-variable "storage_connection_string" {
-  type      = string
-  sensitive = true
+# NEW — replaces storage_connection_string; passed as plain env var to container
+variable "storage_account_name" {
+  type = string
+}
+
+# NEW — replaces servicebus_connection_string in container env
+variable "servicebus_fqns" {
+  type        = string
+  description = "Service Bus fully qualified namespace, e.g. sb-image-pipeline.servicebus.windows.net"
 }
 
 variable "servicebus_namespace_name" {

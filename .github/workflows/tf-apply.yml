@@ -3,70 +3,70 @@ name: Terraform Apply
 on:
   workflow_dispatch:
   push:
-    branches: [ develop ]
+    branches: [ security ]
     paths:
       - "infra/**"
 
 permissions:
-    contents: read
+  contents: read
 
 env:
-    ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
-    ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
-    ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-    ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
+  ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
+  ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
 
 jobs:
-    apply:
-        name: Apply
-        runs-on: ubuntu-latest
-        environment: production # requires manual approval in GitHub env settings
-        defaults:
-            run:
-                working-directory: infra/root
+  apply:
+    name: Apply
+    runs-on: ubuntu-latest
+    environment: production # requires manual approval in GitHub env settings
+    defaults:
+      run:
+        working-directory: infra/root
 
-        steps:
-            - uses: actions/checkout@v4
+    steps:
+      - uses: actions/checkout@v4
 
-            - name: Azure login
-              uses: azure/login@v2
-              with:
-                creds: |
-                  {
-                    "clientId":       "${{ secrets.ARM_CLIENT_ID }}",
-                    "clientSecret":   "${{ secrets.ARM_CLIENT_SECRET }}",
-                    "subscriptionId": "${{ secrets.ARM_SUBSCRIPTION_ID }}",
-                    "tenantId":       "${{ secrets.ARM_TENANT_ID }}"
-                  }
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          creds: |
+            {
+              "clientId":       "${{ secrets.ARM_CLIENT_ID }}",
+              "clientSecret":   "${{ secrets.ARM_CLIENT_SECRET }}",
+              "subscriptionId": "${{ secrets.ARM_SUBSCRIPTION_ID }}",
+              "tenantId":       "${{ secrets.ARM_TENANT_ID }}"
+            }
 
-            - uses: hashicorp/setup-terraform@v3
-              with:
-                  terraform_version: "1.14.9"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.9"
 
-            - name: Init
-              run: terraform init
+      - name: Init
+        run: terraform init
 
-            - name: Apply
-              run: |
-                  terraform apply -auto-approve \
-                    -var="github_pat=${{ secrets.PAT_GITHUB }}"
+      - name: Apply
+        run: |
+          terraform apply -auto-approve \
+            -var="github_pat=${{ secrets.PAT_GITHUB }}"
 
-            - name: Lock CORS to SWA hostname
-              run: |
-                FUNC_NAME=$(az functionapp list \
-                    --resource-group rg_image \
-                    --query "[0].name" --output tsv)
+      - name: Lock CORS to SWA hostname
+        run: |
+          FUNC_NAME=$(az functionapp list \
+              --resource-group rg_image \
+              --query "[0].name" --output tsv)
 
-                SWA_HOSTNAME=$(az staticwebapp list \
-                    --resource-group rg_image \
-                    --query "[0].defaultHostname" --output tsv)
+          SWA_HOSTNAME=$(az staticwebapp list \
+              --resource-group rg_image \
+              --query "[0].defaultHostname" --output tsv)
 
-                az functionapp cors remove \
-                    --resource-group rg_image \
-                    --name $FUNC_NAME \
-                    --allowed-origins "*"
+          az functionapp cors remove \
+              --resource-group rg_image \
+              --name $FUNC_NAME \
+              --allowed-origins "*"
 
-                az functionapp cors add \
-                    --resource-group rg_image \
-                    --name $FUNC_NAME \
-                    --allowed-origins "https://$SWA_HOSTNAME"
+          az functionapp cors add \
+              --resource-group rg_image \
+              --name $FUNC_NAME \
+              --allowed-origins "https://$SWA_HOSTNAME"

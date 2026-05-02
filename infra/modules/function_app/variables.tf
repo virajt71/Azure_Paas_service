@@ -18,15 +18,12 @@ variable "fun_storage_name" {
   type = string
 }
 
-variable "fun_storage_acces_key" {
-  type = string
+variable "servicebus_fqns" {
+  type        = string
+  description = "Service Bus fully qualified namespace, e.g. sb-image-pipeline.servicebus.windows.net"
 }
 
 variable "servicebus_connection_string" {
-  type = string
-}
-
-variable "storage_connection_string" {
   type = string
 }
 
@@ -34,12 +31,9 @@ variable "storage_name" {
   type = string
 }
 
-variable "storage_acces_key" {
-  type = string
-}
 
 variable "allowed_origin" {
   type        = string
   description = "Exact origin to allow, e.g. https://zealous-hill-078f1a100.7.azurestaticapps.net"
-  default = "*"
+  default     = "*"
 }
