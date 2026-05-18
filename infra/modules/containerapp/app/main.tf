@@ -4,6 +4,10 @@ resource "azurerm_container_app" "this" {
   container_app_environment_id = var.container_app_environment_id
   revision_mode                = "Single"
 
+  identity {
+    type = "SystemAssigned"
+  }
+
   registry {
     server               = var.acr_login_server
     username             = var.acr_admin_username
@@ -13,16 +17,6 @@ resource "azurerm_container_app" "this" {
   secret {
     name  = "acr-password"
     value = var.acr_admin_password
-  }
-
-  secret {
-    name  = "sb-conn"
-    value = var.servicebus_connection_string
-  }
-
-  secret {
-    name  = "storage-conn"
-    value = var.storage_connection_string
   }
 
   template {
@@ -36,13 +30,23 @@ resource "azurerm_container_app" "this" {
       memory = var.memory
 
       env {
-        name        = "SERVICE_BUS_CONN_STR"
-        secret_name = "sb-conn"
+        name  = "SERVICE_BUS_NAMESPACE"
+        value = var.servicebus_namespace_name
       }
 
       env {
-        name        = "STORAGE_CONN_STR"
-        secret_name = "storage-conn"
+        name  = "TABLE_ACCOUNT_URL"
+        value = "https://${var.storage_name}.table.core.windows.net"
+      }
+
+      env {
+        name  = "STORAGE_ACCOUNT_URL"
+        value = "https://${var.storage_name}.blob.core.windows.net"
+      }
+
+      env {
+        name  = "STORAGE_ACCOUNT_NAME"
+        value = var.storage_name
       }
     }
 
@@ -51,8 +55,8 @@ resource "azurerm_container_app" "this" {
       custom_rule_type = "azure-servicebus"
 
       authentication {
-        secret_name       = "sb-conn"
         trigger_parameter = "connection"
+        identity          = "system"
       }
 
       metadata = {

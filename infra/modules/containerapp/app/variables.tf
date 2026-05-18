@@ -24,14 +24,8 @@ variable "acr_admin_password" {
   sensitive = true
 }
 
-variable "servicebus_connection_string" {
-  type      = string
-  sensitive = true
-}
-
-variable "storage_connection_string" {
-  type      = string
-  sensitive = true
+variable "storage_name" {
+  type = string
 }
 
 variable "servicebus_namespace_name" {

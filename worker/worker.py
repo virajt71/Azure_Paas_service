@@ -12,10 +12,16 @@ from io import BytesIO
 from azure.servicebus import ServiceBusClient
 from azure.storage.blob import BlobServiceClient
 from azure.data.tables import TableServiceClient
+from azure.identity import DefaultAzureCredential
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-SERVICE_BUS_CONN_STR = os.environ["SERVICE_BUS_CONN_STR"]
-STORAGE_CONN_STR     = os.environ["STORAGE_CONN_STR"]
+# Security: Limit maximum pixels to prevent decompression bombs (e.g. 100MP)
+Image.MAX_IMAGE_PIXELS = 100_000_000
+
+SERVICE_BUS_NAMESPACE = os.environ["SERVICE_BUS_NAMESPACE"]
+STORAGE_ACCOUNT_URL   = os.environ["STORAGE_ACCOUNT_URL"]
+TABLE_ACCOUNT_URL     = os.environ["TABLE_ACCOUNT_URL"]
+STORAGE_ACCOUNT_NAME  = os.environ["STORAGE_ACCOUNT_NAME"]
 QUEUE_NAME           = "image-processing-queue"
 TABLE_NAME           = "imagejobs"
 
@@ -142,12 +148,14 @@ def main():
         format="%(asctime)s [%(levelname)s] %(message)s"
     )
 
-    blob_svc  = BlobServiceClient.from_connection_string(STORAGE_CONN_STR)
-    table_svc = TableServiceClient.from_connection_string(STORAGE_CONN_STR)
+    credential = DefaultAzureCredential()
+    blob_svc  = BlobServiceClient(STORAGE_ACCOUNT_URL, credential=credential)
+    table_svc = TableServiceClient(TABLE_ACCOUNT_URL, credential=credential)
 
     logging.info("Worker started — listening on Service Bus queue…")
 
-    with ServiceBusClient.from_connection_string(SERVICE_BUS_CONN_STR) as sb:
+    sb_fqdn = f"{SERVICE_BUS_NAMESPACE}.servicebus.windows.net"
+    with ServiceBusClient(sb_fqdn, credential=credential) as sb:
         receiver = sb.get_queue_receiver(QUEUE_NAME)
 
         while True:
