@@ -22,11 +22,7 @@ variable "fun_storage_acces_key" {
   type = string
 }
 
-variable "servicebus_connection_string" {
-  type = string
-}
-
-variable "storage_connection_string" {
+variable "servicebus_namespace_name" {
   type = string
 }
 
@@ -34,9 +30,6 @@ variable "storage_name" {
   type = string
 }
 
-variable "storage_acces_key" {
-  type = string
-}
 
 variable "allowed_origin" {
   type        = string

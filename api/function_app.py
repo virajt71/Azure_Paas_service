@@ -8,24 +8,39 @@ from datetime import datetime, timedelta, timezone
 from azure.servicebus import ServiceBusClient, ServiceBusMessage
 from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions
 from azure.data.tables import TableServiceClient
+from azure.identity import DefaultAzureCredential
 
-app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
+app = func.FunctionApp(http_auth_level=func.AuthLevel.FUNCTION)
 
-SERVICE_BUS_CONN_STR = os.environ["SERVICE_BUS_CONN_STR"]
-STORAGE_CONN_STR      = os.environ["STORAGE_CONN_STR"]
+SERVICE_BUS_NAMESPACE = os.environ["SERVICE_BUS_NAMESPACE"]
+STORAGE_ACCOUNT_URL   = os.environ["STORAGE_ACCOUNT_URL"]
+TABLE_ACCOUNT_URL     = os.environ["TABLE_ACCOUNT_URL"]
 STORAGE_ACCOUNT_NAME  = os.environ["STORAGE_ACCOUNT_NAME"]
-STORAGE_ACCOUNT_KEY   = os.environ["STORAGE_ACCOUNT_KEY"]
+ALLOWED_ORIGINS       = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",")]
 QUEUE_NAME        = "image-processing-queue"
 INPUT_CONTAINER   = "images-input"
 OUTPUT_CONTAINER  = "images-output"
 TABLE_NAME        = "imagejobs"
+MAX_FILE_SIZE     = 25 * 1024 * 1024  # 25 MB
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".tiff", ".bmp"}
 
-CORS_HEADERS = {
-    "Access-Control-Allow-Origin":  "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Content-Type": "application/json",
-}
+def get_cors_headers(origin):
+    allowed_origin = "*"
+    if origin in ALLOWED_ORIGINS:
+        allowed_origin = origin
+    elif "*" in ALLOWED_ORIGINS:
+        allowed_origin = "*"
+    else:
+        # If origin not allowed, we still need to return something or browser blocks it.
+        # But here we want to be restrictive.
+        allowed_origin = ALLOWED_ORIGINS[0] if ALLOWED_ORIGINS else ""
+
+    return {
+        "Access-Control-Allow-Origin":  allowed_origin,
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Content-Type": "application/json",
+    }
 
 # ─────────────────────────────────────────────────────────
 # POST /api/upload
@@ -34,8 +49,11 @@ CORS_HEADERS = {
 # ─────────────────────────────────────────────────────────
 @app.route(route="upload", methods=["POST", "OPTIONS"])
 def upload(req: func.HttpRequest) -> func.HttpResponse:
+    origin = req.headers.get("Origin")
+    cors_headers = get_cors_headers(origin)
+
     if req.method == "OPTIONS":
-        return func.HttpResponse(status_code=200, headers=CORS_HEADERS)
+        return func.HttpResponse(status_code=200, headers=cors_headers)
 
     logging.info("POST /api/upload received")
 
@@ -44,7 +62,22 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
         if not files:
             return func.HttpResponse(
                 json.dumps({"error": "No images provided"}),
-                status_code=400, headers=CORS_HEADERS
+                status_code=400, headers=cors_headers
+            )
+
+        file = files[0]
+        filename = file.filename.lower()
+        if not any(filename.endswith(ext) for ext in ALLOWED_EXTENSIONS):
+            return func.HttpResponse(
+                json.dumps({"error": f"Unsupported file type. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"}),
+                status_code=400, headers=cors_headers
+            )
+
+        file_content = file.stream.read()
+        if len(file_content) > MAX_FILE_SIZE:
+            return func.HttpResponse(
+                json.dumps({"error": f"File too large. Max: {MAX_FILE_SIZE // (1024*1024)}MB"}),
+                status_code=413, headers=cors_headers
             )
 
         operation = req.form.get("operation", "original")
@@ -56,11 +89,11 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
         blob_name = f"{job_id}_{file.filename}"
 
         # ── 1. Upload raw image to images-input ───────────────────────────
-        blob_service = BlobServiceClient.from_connection_string(STORAGE_CONN_STR)
+        blob_service = BlobServiceClient(STORAGE_ACCOUNT_URL, credential=DefaultAzureCredential())
         blob_service.get_blob_client(
             container=INPUT_CONTAINER, blob=blob_name
         ).upload_blob(
-            file.stream.read(),
+            file_content,
             metadata={
                 "jobId":     job_id,
                 "operation": operation,
@@ -71,7 +104,7 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
         logging.info(f"Uploaded {blob_name} to {INPUT_CONTAINER}")
 
         # ── 2. Write job record to Table Storage (status = queued) ────────
-        table_svc = TableServiceClient.from_connection_string(STORAGE_CONN_STR)
+        table_svc = TableServiceClient(TABLE_ACCOUNT_URL, credential=DefaultAzureCredential())
         tbl = table_svc.get_table_client(TABLE_NAME)
         try:
             tbl.create_table()
@@ -92,14 +125,14 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
 
         return func.HttpResponse(
             json.dumps({"jobId": job_id}),
-            status_code=200, headers=CORS_HEADERS
+            status_code=200, headers=cors_headers
         )
 
     except Exception as exc:
-        logging.error(f"Upload error: {exc}")
+        logging.error(f"Upload error: {exc}", exc_info=True)
         return func.HttpResponse(
-            json.dumps({"error": str(exc)}),
-            status_code=500, headers=CORS_HEADERS
+            json.dumps({"error": "An internal error occurred while uploading the image"}),
+            status_code=500, headers=cors_headers
         )
 
 
@@ -110,14 +143,19 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
 # ─────────────────────────────────────────────────────────
 @app.route(route="status/{jobId}", methods=["GET", "OPTIONS"])
 def status(req: func.HttpRequest) -> func.HttpResponse:
+    origin = req.headers.get("Origin")
+    cors_headers = get_cors_headers(origin)
+
     if req.method == "OPTIONS":
-        return func.HttpResponse(status_code=200, headers=CORS_HEADERS)
+        return func.HttpResponse(status_code=200, headers=cors_headers)
 
     job_id = req.route_params.get("jobId")
     logging.info(f"GET /api/status/{job_id}")
 
     try:
-        table_svc = TableServiceClient.from_connection_string(STORAGE_CONN_STR)
+        credential = DefaultAzureCredential()
+        blob_service = BlobServiceClient(STORAGE_ACCOUNT_URL, credential=credential)
+        table_svc = TableServiceClient(TABLE_ACCOUNT_URL, credential=credential)
         entity = table_svc.get_table_client(TABLE_NAME).get_entity(
             partition_key="jobs", row_key=job_id
         )
@@ -131,7 +169,10 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
                 account_name=STORAGE_ACCOUNT_NAME,
                 container_name=OUTPUT_CONTAINER,
                 blob_name=output_blob,
-                account_key=STORAGE_ACCOUNT_KEY,
+                user_delegation_key=blob_service.get_user_delegation_key(
+                    key_start_time=datetime.now(timezone.utc),
+                    key_expiry_time=datetime.now(timezone.utc) + timedelta(hours=1)
+                ),
                 permission=BlobSasPermissions(read=True),
                 expiry=datetime.now(timezone.utc) + timedelta(hours=1),
             )
@@ -145,14 +186,14 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
             payload["message"] = entity.get("errorMessage", "Processing failed")
 
         return func.HttpResponse(
-            json.dumps(payload), status_code=200, headers=CORS_HEADERS
+            json.dumps(payload), status_code=200, headers=cors_headers
         )
 
     except Exception as exc:
-        logging.error(f"Status error: {exc}")
+        logging.error(f"Status error: {exc}", exc_info=True)
         return func.HttpResponse(
-            json.dumps({"error": str(exc)}),
-            status_code=500, headers=CORS_HEADERS
+            json.dumps({"error": "An internal error occurred while fetching the job status"}),
+            status_code=500, headers=cors_headers
         )
 
 
@@ -165,13 +206,13 @@ def status(req: func.HttpRequest) -> func.HttpResponse:
 @app.blob_trigger(
     arg_name="myblob",
     path=f"{INPUT_CONTAINER}/{{name}}",
-    connection="STORAGE_CONN_STR"
+    connection="STORAGE_ACCOUNT"
 )
 def blob_trigger(myblob: func.InputStream):
     logging.info(f"Blob trigger: {myblob.name} ({myblob.length} bytes)")
 
     try:
-        blob_service = BlobServiceClient.from_connection_string(STORAGE_CONN_STR)
+        blob_service = BlobServiceClient(STORAGE_ACCOUNT_URL, credential=DefaultAzureCredential())
         props = blob_service.get_blob_client(
             container=INPUT_CONTAINER,
             blob=myblob.name.split("/")[-1]
@@ -188,7 +229,8 @@ def blob_trigger(myblob: func.InputStream):
             "outputContainer": OUTPUT_CONTAINER,
         })
 
-        with ServiceBusClient.from_connection_string(SERVICE_BUS_CONN_STR) as sb:
+        sb_fqdn = f"{SERVICE_BUS_NAMESPACE}.servicebus.windows.net"
+        with ServiceBusClient(sb_fqdn, credential=DefaultAzureCredential()) as sb:
             with sb.get_queue_sender(QUEUE_NAME) as sender:
                 sender.send_messages(ServiceBusMessage(message))
                 logging.info(f"Enqueued job for: {myblob.name.split('/')[-1]}")

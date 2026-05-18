@@ -72,10 +72,9 @@ module "container_app" {
   acr_admin_username = module.acr.admin_username
   acr_admin_password = module.acr.admin_password
 
-  servicebus_connection_string = module.service_bus.default_primary_connection_string
-  storage_connection_string    = module.stgimgpipeline.sa_conn_string
-  servicebus_namespace_name    = module.service_bus.name
-  queue_name                   = local.queue_name
+  storage_name              = module.stgimgpipeline.sa_name
+  servicebus_namespace_name = module.service_bus.name
+  queue_name                = local.queue_name
 
   depends_on = [module.acr]
 }
@@ -96,10 +95,44 @@ module "function_app" {
   fun_storage_name      = module.stgfunruntime.sa_name
   fun_storage_acces_key = module.stgfunruntime.sa_primary_key
 
-  servicebus_connection_string = module.service_bus.default_primary_connection_string
-  storage_connection_string    = module.stgimgpipeline.sa_conn_string
-  storage_name                 = module.stgimgpipeline.sa_name
-  storage_acces_key            = module.stgimgpipeline.sa_primary_key
+  servicebus_namespace_name = module.service_bus.name
+  storage_name              = module.stgimgpipeline.sa_name
 
   depends_on = [time_sleep.wait_30_seconds]
+}
+
+resource "azurerm_role_assignment" "func_storage_blob" {
+  scope                = module.stgimgpipeline.sa_id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = module.function_app.principal_id
+}
+
+resource "azurerm_role_assignment" "func_storage_table" {
+  scope                = module.stgimgpipeline.sa_id
+  role_definition_name = "Storage Table Data Contributor"
+  principal_id         = module.function_app.principal_id
+}
+
+resource "azurerm_role_assignment" "func_sb_sender" {
+  scope                = module.service_bus.id
+  role_definition_name = "Azure Service Bus Data Sender"
+  principal_id         = module.function_app.principal_id
+}
+
+resource "azurerm_role_assignment" "worker_storage_blob" {
+  scope                = module.stgimgpipeline.sa_id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = module.container_app.principal_id
+}
+
+resource "azurerm_role_assignment" "worker_storage_table" {
+  scope                = module.stgimgpipeline.sa_id
+  role_definition_name = "Storage Table Data Contributor"
+  principal_id         = module.container_app.principal_id
+}
+
+resource "azurerm_role_assignment" "worker_sb_receiver" {
+  scope                = module.service_bus.id
+  role_definition_name = "Azure Service Bus Data Receiver"
+  principal_id         = module.container_app.principal_id
 }

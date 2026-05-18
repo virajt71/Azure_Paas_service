@@ -16,6 +16,10 @@ resource "azurerm_linux_function_app" "this" {
 
   functions_extension_version = "~4"
 
+  identity {
+    type = "SystemAssigned"
+  }
+
   site_config {
     application_stack {
       python_version = "3.11"
@@ -27,11 +31,15 @@ resource "azurerm_linux_function_app" "this" {
   }
 
   app_settings = {
-    FUNCTIONS_WORKER_RUNTIME = "python"
-    AzureWebJobsStorage      = "DefaultEndpointsProtocol=https;AccountName=${var.fun_storage_name};AccountKey=${var.fun_storage_acces_key};EndpointSuffix=core.windows.net"
-    SERVICE_BUS_CONN_STR     = var.servicebus_connection_string
-    STORAGE_CONN_STR         = var.storage_connection_string
-    STORAGE_ACCOUNT_NAME     = var.storage_name
-    STORAGE_ACCOUNT_KEY      = var.storage_acces_key
+    FUNCTIONS_WORKER_RUNTIME       = "python"
+    AzureWebJobsStorage            = "DefaultEndpointsProtocol=https;AccountName=${var.fun_storage_name};AccountKey=${var.fun_storage_acces_key};EndpointSuffix=core.windows.net"
+    SERVICE_BUS_NAMESPACE          = var.servicebus_namespace_name
+    STORAGE_ACCOUNT_URL            = "https://${var.storage_name}.blob.core.windows.net"
+    TABLE_ACCOUNT_URL              = "https://${var.storage_name}.table.core.windows.net"
+    STORAGE_ACCOUNT_NAME           = var.storage_name
+    ALLOWED_ORIGINS               = var.allowed_origin
+    STORAGE_ACCOUNT__blobServiceUri = "https://${var.storage_name}.blob.core.windows.net"
+    STORAGE_ACCOUNT__queueServiceUri = "https://${var.storage_name}.queue.core.windows.net"
+    STORAGE_ACCOUNT__tableServiceUri = "https://${var.storage_name}.table.core.windows.net"
   }
 }
